@@ -1,7 +1,11 @@
 providers = ["node"]
 
 [phases.install]
-cmds = ["npm install --prefer-offline --no-audit --no-fund"]
+# onnxruntime-node (pinned by @huggingface/transformers) downloads CUDA binaries in its
+# postinstall. They are only useful on a machine with an NVIDIA GPU and CUDA, which
+# neither this build nor its container has, and the v1.21.0 download returns 404 since
+# 2026-11-28 (every build failed). The CPU binaries ship inside the npm package.
+cmds = ["ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm install --prefer-offline --no-audit --no-fund"]
 cacheDirectories = ["/root/.npm"]
 
 [phases.build]
