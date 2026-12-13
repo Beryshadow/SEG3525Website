@@ -21,36 +21,60 @@
 
   :root,
   [data-theme="dark"] {
-    --grad-angle: 145deg;
-    --shadow-x: 12px;
-    --shadow-y: 12px;
-    --light-x: -8px;
-    --light-y: -8px;
+    --grad-angle: 155deg;
+    --shadow-x: 4px;
+    --shadow-y: 5px;
+    --light-x: -2px;
+    --light-y: -2px;
+    --bevel-x: 1px;
+    --bevel-y: 1px;
 
     --bg-main: #182429;
     --accent: #5AAADD;
     --text-main: #BFBDB6;
     --text-muted: #738290;
-    --shadow-d: rgba(0, 0, 0, 0.5);
-    --shadow-d-strong: rgba(0, 0, 0, 0.7);
-    --shadow-l: color-mix(in srgb, var(--bg-main) 95%, white);
+    --shadow-d: rgba(0, 0, 0, 0.42);
+    --shadow-d-strong: rgba(0, 0, 0, 0.58);
+    --shadow-l: rgba(255, 255, 255, 0.045);
+    --neo-ao: rgba(0, 0, 0, 0.55);
+    --neo-ring: rgba(0, 0, 0, 0.36);
+    --neo-bevel-l: rgba(255, 255, 255, 0.09);
+    --neo-bevel-l-soft: rgba(255, 255, 255, 0.028);
+    --neo-bevel-d: rgba(0, 0, 0, 0.38);
+    --neo-spot-border: rgba(255, 255, 255, 0.24);
+    --neo-spot-border-fade: rgba(90, 170, 221, 0.16);
     --border-d: rgba(0, 0, 0, 0.4);
-    --grad-l: rgba(255, 255, 255, 0.02);
-    --grad-d: rgba(0, 0, 0, 0.07);
+    --grad-l: rgba(255, 255, 255, 0.035);
+    --grad-d: rgba(0, 0, 0, 0.09);
   }
 
   [data-theme="light"] {
+    --grad-angle: 155deg;
+    --shadow-x: 4px;
+    --shadow-y: 5px;
+    --light-x: -2px;
+    --light-y: -2px;
+    --bevel-x: 1px;
+    --bevel-y: 1px;
+
     --bg-main: #e0e5ec;
     --accent: #1d6a96;
     --text-main: #4a5568;
     --text-muted: #718096;
-    --shadow-d: rgba(163, 177, 198, 0.6);
-    --shadow-d-strong: rgba(163, 177, 198, 0.8);
-    --shadow-l: rgba(255, 255, 255, 0.8);
+    --shadow-d: rgba(148, 163, 184, 0.42);
+    --shadow-d-strong: rgba(100, 116, 139, 0.48);
+    --shadow-l: rgba(255, 255, 255, 0.85);
+    --neo-ao: rgba(15, 23, 42, 0.12);
+    --neo-ring: rgba(148, 163, 184, 0.28);
+    --neo-bevel-l: rgba(255, 255, 255, 0.92);
+    --neo-bevel-l-soft: rgba(255, 255, 255, 0.45);
+    --neo-bevel-d: rgba(148, 163, 184, 0.34);
+    --neo-spot-border: rgba(255, 255, 255, 0.95);
+    --neo-spot-border-fade: rgba(29, 106, 150, 0.22);
     --border-l: rgba(255, 255, 255, 0.5);
     --border-d: rgba(163, 177, 198, 0.3);
-    --grad-l: rgba(255, 255, 255, 0.4);
-    --grad-d: rgba(163, 177, 198, 0.1);
+    --grad-l: rgba(255, 255, 255, 0.55);
+    --grad-d: rgba(148, 163, 184, 0.14);
   }
 
 }
@@ -67,10 +91,22 @@
 
   .neu-panel {
     border-radius: 2rem;
-    background-color: var(--color-bgMain);
-    background-image: linear-gradient(var(--grad-angle), var(--color-gradL), var(--color-gradD));
-    box-shadow: var(--shadow-x) var(--shadow-y) 24px var(--color-shadowD),
-      var(--light-x) var(--light-y) 24px var(--color-shadowL);
+    background-color: transparent;
+    background-image:
+      linear-gradient(var(--grad-angle), var(--color-gradL), var(--color-gradD)),
+      linear-gradient(var(--color-bgMain), var(--color-bgMain)),
+      radial-gradient(280px circle at var(--neo-mx, -999px) var(--neo-my, -999px), var(--neo-spot-border), var(--neo-spot-border-fade) 40%, transparent 72%);
+    background-origin: border-box;
+    background-clip: padding-box, padding-box, border-box;
+    border: 1px solid transparent;
+    box-shadow:
+      1px 1px 0 var(--neo-ring),
+      1px 2px 3px var(--neo-ao),
+      var(--shadow-x) var(--shadow-y) 10px -2px var(--color-shadowD),
+      var(--light-x) var(--light-y) 6px var(--color-shadowL),
+      inset var(--bevel-x) var(--bevel-y) 0 var(--neo-bevel-l),
+      inset 2px 2px 6px var(--neo-bevel-l-soft),
+      inset calc(var(--bevel-x) * -1) calc(var(--bevel-y) * -1) 0 var(--neo-bevel-d);
     /* Removed box-shadow transition */
     transition: background-color 0.5s ease, border-color 0.5s ease;
     will-change: transform;
@@ -92,8 +128,11 @@
   .neu-pressed {
     border-radius: 1.5rem;
     background-color: var(--color-bgMain);
-    box-shadow: inset calc(var(--shadow-x) * 0.8) calc(var(--shadow-y) * 0.8) 20px var(--color-shadowD),
-      inset calc(var(--light-x) * 0.8) calc(var(--light-y) * 0.8) 20px var(--color-shadowL);
+    box-shadow:
+      inset 1px 1px 0 var(--neo-ring),
+      inset 2px 3px 6px var(--neo-ao),
+      inset -1px -1px 0 var(--neo-bevel-l),
+      inset -2px -2px 5px var(--color-shadowL);
     /* Removed box-shadow transition */
     transition: background-color 0.5s ease, border-color 0.5s ease;
     will-change: transform;
@@ -121,12 +160,23 @@
     inset: 0;
     border-radius: inherit;
     z-index: -1;
-    background-color: var(--color-bgMain);
-    background-image: linear-gradient(var(--grad-angle), var(--color-gradL), var(--color-gradD));
-    box-shadow: calc(var(--shadow-x) * 0.6) calc(var(--shadow-y) * 0.6) 14px var(--color-shadowD),
-      calc(var(--light-x) * 0.6) calc(var(--light-y) * 0.6) 14px var(--color-shadowL);
+    background-color: transparent;
+    background-image:
+      linear-gradient(var(--grad-angle), var(--color-gradL), var(--color-gradD)),
+      linear-gradient(var(--color-bgMain), var(--color-bgMain)),
+      radial-gradient(180px circle at var(--neo-mx, -999px) var(--neo-my, -999px), var(--neo-spot-border), var(--neo-spot-border-fade) 40%, transparent 72%);
+    background-origin: border-box;
+    background-clip: padding-box, padding-box, border-box;
+    border: 1px solid transparent;
+    box-shadow:
+      1px 1px 0 var(--neo-ring),
+      1px 2px 3px var(--neo-ao),
+      calc(var(--shadow-x) * 0.65) calc(var(--shadow-y) * 0.65) 6px -1px var(--color-shadowD),
+      calc(var(--light-x) * 0.6) calc(var(--light-y) * 0.6) 4px var(--color-shadowL),
+      inset var(--bevel-x) var(--bevel-y) 0 var(--neo-bevel-l),
+      inset calc(var(--bevel-x) * -1) calc(var(--bevel-y) * -1) 0 var(--neo-bevel-d);
     /* Removed box-shadow transition */
-    transition: opacity 0.5s ease, background-color 0.5s ease;
+    transition: opacity 0.25s ease, background-color 0.25s ease;
   }
 
   .neu-btn::after {
@@ -137,10 +187,12 @@
     z-index: -1;
     opacity: 0;
     background-color: var(--color-bgMain);
-    box-shadow: inset calc(var(--shadow-x) * 0.4) calc(var(--shadow-y) * 0.4) 10px var(--color-shadowD),
-      inset calc(var(--light-x) * 0.4) calc(var(--light-y) * 0.4) 10px var(--color-shadowL);
+    box-shadow:
+      inset 1px 1px 0 var(--neo-ring),
+      inset 2px 2px 5px var(--neo-ao),
+      inset -1px -1px 0 var(--neo-bevel-l);
     /* Removed box-shadow transition */
-    transition: opacity 0.5s ease, background-color 0.5s ease;
+    transition: opacity 0.25s ease, background-color 0.25s ease;
   }
 
   .neu-btn:hover,
@@ -182,12 +234,24 @@
     inset: 0;
     border-radius: inherit;
     z-index: -1;
-    background-color: var(--color-bgMain);
-    background-image: linear-gradient(var(--grad-angle), var(--color-gradL), var(--color-gradD));
-    box-shadow: var(--shadow-x) var(--shadow-y) 24px var(--color-shadowD),
-      var(--light-x) var(--light-y) 24px var(--color-shadowL);
+    background-color: transparent;
+    background-image:
+      linear-gradient(var(--grad-angle), var(--color-gradL), var(--color-gradD)),
+      linear-gradient(var(--color-bgMain), var(--color-bgMain)),
+      radial-gradient(280px circle at var(--neo-mx, -999px) var(--neo-my, -999px), var(--neo-spot-border), var(--neo-spot-border-fade) 40%, transparent 72%);
+    background-origin: border-box;
+    background-clip: padding-box, padding-box, border-box;
+    border: 1px solid transparent;
+    box-shadow:
+      1px 1px 0 var(--neo-ring),
+      1px 2px 3px var(--neo-ao),
+      var(--shadow-x) var(--shadow-y) 10px -2px var(--color-shadowD),
+      var(--light-x) var(--light-y) 6px var(--color-shadowL),
+      inset var(--bevel-x) var(--bevel-y) 0 var(--neo-bevel-l),
+      inset 2px 2px 6px var(--neo-bevel-l-soft),
+      inset calc(var(--bevel-x) * -1) calc(var(--bevel-y) * -1) 0 var(--neo-bevel-d);
     /* Removed box-shadow transition */
-    transition: opacity 0.5s ease, background-color 0.5s ease;
+    transition: opacity 0.25s ease, background-color 0.25s ease;
   }
 
   .neu-card::after {
@@ -197,18 +261,30 @@
     border-radius: inherit;
     z-index: -1;
     opacity: 0;
-    background-color: var(--color-bgMain);
-    background-image: linear-gradient(var(--grad-angle), var(--color-gradL), var(--color-gradD));
-    box-shadow: calc(var(--shadow-x) * 1.8) calc(var(--shadow-y) * 1.8) 40px var(--color-shadowDStrong),
-      calc(var(--light-x) * 1.8) calc(var(--light-y) * 1.8) 40px var(--color-shadowL);
+    background-color: transparent;
+    background-image:
+      linear-gradient(var(--grad-angle), var(--color-gradL), var(--color-gradD)),
+      linear-gradient(var(--color-bgMain), var(--color-bgMain)),
+      radial-gradient(280px circle at var(--neo-mx, -999px) var(--neo-my, -999px), var(--neo-spot-border), var(--neo-spot-border-fade) 40%, transparent 72%);
+    background-origin: border-box;
+    background-clip: padding-box, padding-box, border-box;
+    border: 1px solid transparent;
+    box-shadow:
+      1px 1px 0 var(--neo-ring),
+      2px 3px 5px var(--neo-ao),
+      calc(var(--shadow-x) * 1.4) calc(var(--shadow-y) * 1.4) 14px -3px var(--color-shadowDStrong),
+      calc(var(--light-x) * 1.3) calc(var(--light-y) * 1.3) 8px var(--color-shadowL),
+      inset var(--bevel-x) var(--bevel-y) 0 var(--neo-bevel-l),
+      inset 2px 2px 8px var(--neo-bevel-l-soft),
+      inset calc(var(--bevel-x) * -1) calc(var(--bevel-y) * -1) 0 var(--neo-bevel-d);
     /* Removed box-shadow transition */
-    transition: opacity 0.5s ease, background-color 0.5s ease;
+    transition: opacity 0.25s ease, background-color 0.25s ease;
   }
 
   .neu-card:hover {
     /* Moved from transform to independent translate/scale properties */
-    translate: 0 -8px;
-    scale: 1.02;
+    translate: 0 -4px;
+    scale: 1.01;
   }
 
   .neu-card:hover::before {

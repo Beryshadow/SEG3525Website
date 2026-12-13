@@ -94,12 +94,12 @@ export function useSharedLogic(sectionIds = []) {
     const NEU_CONFIG = {
       selectors: '.neu-panel, .neu-pressed, .neu-btn, .neu-card',
 
-      // Resting and target shadow limits
+      // Resting and target shadow limits (tight tactile AO footprint)
       shadows: {
-        baseDarkX: 12, baseDarkY: 12,
-        baseLightX: -8, baseLightY: -8,
-        targetDarkLimit: -8, // Max distance the dark shadow moves when hovered
-        targetLightLimit: 8, // Max distance the light shadow moves when hovered
+        baseDarkX: 4, baseDarkY: 5,
+        baseLightX: -2, baseLightY: -2,
+        targetDarkLimit: -5.5, // Max distance the dark shadow moves when hovered
+        targetLightLimit: 3,   // Max distance the light highlight moves when hovered
       },
 
       // Scales shadows down for tiny elements
@@ -236,10 +236,23 @@ export function useSharedLogic(sectionIds = []) {
         const tilt = calculateTilt(widget, metrics.isHovering, metrics.normX, metrics.normY, metrics.proximity, metrics.safeWidth, metrics.safeHeight);
 
         // 4. Apply to DOM
-        widget.style.setProperty('--shadow-x', `${shadows.x}px`);
-        widget.style.setProperty('--shadow-y', `${shadows.y}px`);
-        widget.style.setProperty('--light-x', `${shadows.lightX}px`);
-        widget.style.setProperty('--light-y', `${shadows.lightY}px`);
+        widget.style.setProperty('--shadow-x', `${shadows.x.toFixed(2)}px`);
+        widget.style.setProperty('--shadow-y', `${shadows.y.toFixed(2)}px`);
+        widget.style.setProperty('--light-x', `${shadows.lightX.toFixed(2)}px`);
+        widget.style.setProperty('--light-y', `${shadows.lightY.toFixed(2)}px`);
+
+        // Directional 1px inner specular bevel + 1px adaptive border spotlight
+        const bevelX = lerp(1, metrics.normX * 1.25, metrics.proximity);
+        const bevelY = lerp(1, metrics.normY * 1.25, metrics.proximity);
+        widget.style.setProperty('--bevel-x', `${bevelX.toFixed(2)}px`);
+        widget.style.setProperty('--bevel-y', `${bevelY.toFixed(2)}px`);
+        if (metrics.proximity > 0) {
+          widget.style.setProperty('--neo-mx', `${(mouseX - rect.left).toFixed(1)}px`);
+          widget.style.setProperty('--neo-my', `${(mouseY - rect.top).toFixed(1)}px`);
+        } else {
+          widget.style.setProperty('--neo-mx', '-999px');
+          widget.style.setProperty('--neo-my', '-999px');
+        }
 
         if (tilt.rotateX === 0 && tilt.rotateY === 0) {
           widget.style.transform = 'none';
