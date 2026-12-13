@@ -73,10 +73,10 @@
     --shadow-d: rgba(148, 163, 184, 0.42);
     --shadow-d-strong: rgba(100, 116, 139, 0.48);
     --shadow-l: rgba(255, 255, 255, 0.85);
-    --neo-ao: rgba(15, 23, 42, 0.10);
+    --neo-ao: rgba(148, 163, 184, 0.22);
     --neo-bevel-l: rgba(255, 255, 255, 0.92);
     --neo-bevel-l-soft: rgba(255, 255, 255, 0.45);
-    --neo-bevel-d: rgba(148, 163, 184, 0.28);
+    --neo-bevel-d: rgba(148, 163, 184, 0.16);
     --neo-spot-border: rgba(255, 255, 255, 0.95);
     --neo-spot-border-fade: rgba(29, 78, 216, 0.24);
     --border-l: rgba(255, 255, 255, 0.5);
@@ -335,9 +335,15 @@
   [data-theme="light"] .neurodeck-route .text-purple-400 {
     color: #6d28d9 !important;
   }
-  [data-theme="light"] .neurodeck-route .border-white\/5,
-  [data-theme="light"] .neurodeck-route .border-white\/10 {
-    border-color: rgba(15, 23, 42, 0.12) !important;
+  [data-theme="light"] .neurodeck-route .border-white\/5:not(.neu-panel):not(.neu-card):not(.neu-flat):not(.neu-pressed):not(.neu-btn),
+  [data-theme="light"] .neurodeck-route .border-white\/10:not(.neu-panel):not(.neu-card):not(.neu-flat):not(.neu-pressed):not(.neu-btn) {
+    border-color: rgba(15, 23, 42, 0.09) !important;
+  }
+  [data-theme="light"] .neurodeck-route .neu-flat.border-white\/5,
+  [data-theme="light"] .neurodeck-route .neu-flat.border-white\/10,
+  [data-theme="light"] .neurodeck-route .neu-pressed.border-white\/5,
+  [data-theme="light"] .neurodeck-route .neu-pressed.border-white\/10 {
+    border-color: transparent !important;
   }
   [data-theme="light"] .neurodeck-route .bg-white\/5,
   [data-theme="light"] .neurodeck-route .bg-white\/\[0\.03\] {

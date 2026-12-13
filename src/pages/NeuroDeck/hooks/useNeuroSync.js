@@ -13,6 +13,20 @@ async function safeJson(res) {
   }
 }
 
+function hashPayload(obj) {
+  try {
+    const str = JSON.stringify(obj);
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return `${str.length}:${(h >>> 0).toString(36)}`;
+  } catch {
+    return String(Date.now());
+  }
+}
+
 export function useNeuroSync({
   myDecks, setMyDecks,
   currentDeck, setCurrentDeck,
@@ -68,8 +82,10 @@ export function useNeuroSync({
     }
   });
 
-  const isPullingRef = useRef(false);
   const syncTimeoutRef = useRef(null);
+  const pairingTimeoutRef = useRef(null);
+  const inFlightPullRef = useRef(null);
+  const lastSyncedSigRef = useRef(null);
   const syncVersionRef = useRef(syncVersion);
   syncVersionRef.current = syncVersion;
 
@@ -113,7 +129,42 @@ export function useNeuroSync({
   useEffect(() => {
     return () => {
       if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
+      if (pairingTimeoutRef.current) clearTimeout(pairingTimeoutRef.current);
     };
+  }, []);
+
+  // Auto-expire displayed pairingCode after 5 minutes (matching server TTL) or when disconnected
+  useEffect(() => {
+    if (pairingTimeoutRef.current) clearTimeout(pairingTimeoutRef.current);
+    if (!syncCode) {
+      if (pairingCode) setPairingCode("");
+      return;
+    }
+    if (pairingCode) {
+      pairingTimeoutRef.current = setTimeout(() => {
+        setPairingCode("");
+      }, 5 * 60 * 1000);
+    }
+  }, [pairingCode, syncCode]);
+
+  // Multi-tab same-browser sync for syncCode and syncVersion via storage events
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === 'neurodeck-sync-code') {
+        const nextCode = e.newValue || "";
+        if (nextCode !== latestStateRef.current.syncCode) {
+          setSyncCode(nextCode);
+        }
+      } else if (e.key === 'neurodeck-sync-version') {
+        const parsed = parseInt(e.newValue, 10);
+        if (Number.isFinite(parsed) && parsed >= 0 && parsed !== syncVersionRef.current) {
+          syncVersionRef.current = parsed;
+          setSyncVersion(parsed);
+        }
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
   // Forward ref so handleImportFromCode / handleCloudSyncDownload / forcePushToCloud can call each other safely
@@ -140,6 +191,7 @@ export function useNeuroSync({
         const nextVer = typeof resData?.version === 'number' ? resData.version : syncVersionRef.current + 1;
         syncVersionRef.current = nextVer;
         setSyncVersion(nextVer);
+        lastSyncedSigRef.current = hashPayload(payload);
         if (manual) showToast(s.t.cloudSyncPushed || "Cloud sync: Data pushed initially.");
         return true;
       }
@@ -277,109 +329,92 @@ export function useNeuroSync({
   const handleCloudSyncDownload = useCallback(async (rawCode, manual = false, forceReconcile = false) => {
     const code = (rawCode || '').trim().toUpperCase();
     if (!code) return;
-    const s = latestStateRef.current;
 
-    try {
-      const res = await fetch(`${SYNC_API_BASE}/${encodeURIComponent(code)}`);
-      if (res.status === 410) {
-        showToast(s.t.cloudDataWipedRemotely || "Cloud data was remotely wiped. Sync disabled.");
-        setSyncCode("");
-        setSyncVersion(0);
-        return;
+    // Coalesce concurrent pulls on the same code so focus + SSE never race
+    if (inFlightPullRef.current && inFlightPullRef.current.code === code) {
+      if (!forceReconcile && !manual) {
+        return inFlightPullRef.current.promise;
       }
-      if (res.status === 404) {
-        if (code.length >= 64) {
-          // Server restarted or session expired — re-upload local state to re-hydrate the relay
-          await forcePushToCloud(code, false, { skipExpectedVersion: true });
-        } else {
-          showToast(s.t.syncCodeExpiredNotFound || "Sync code expired or not found.");
+      try { await inFlightPullRef.current.promise; } catch {}
+    }
+
+    const runPull = async () => {
+      const s = latestStateRef.current;
+
+      try {
+        const res = await fetch(`${SYNC_API_BASE}/${encodeURIComponent(code)}`);
+        if (res.status === 410) {
+          showToast(s.t.cloudDataWipedRemotely || "Cloud data was remotely wiped. Sync disabled.");
           setSyncCode("");
           setSyncVersion(0);
+          return;
         }
-        return;
-      }
-      if (!res.ok) {
-        let reason = "Server error";
-        if (res.status === 413) reason = "Payload too large";
-        else if (res.status === 403) reason = "Access denied";
-        else if (res.status === 429) reason = "Rate limited";
-        else if (res.status === 400) reason = "Invalid request";
-        console.warn(`Failed to pull sync data: ${reason}`);
-        if (manual) showToast(`${s.t.failedToPullSync || "Failed to pull sync data:"} ${reason}`);
-        return;
-      }
-
-      const data = await safeJson(res);
-      if (!data || !data.data || typeof data.data !== 'object') {
-        if (manual) showToast(s.t?.syncError || "An unexpected error occurred.");
-        return;
-      }
-
-      if (typeof data.data.pointer === 'string' && data.data.pointer.length >= 4) {
-        const targetChannel = data.data.pointer.toUpperCase();
-        showToast(s.t.connectingSecureChannel || "Connecting to secure channel...");
-        // Suppress auto-push while switching from pairing code to target channel
-        isPullingRef.current = true;
-        if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
-        syncVersionRef.current = 0;
-        setSyncVersion(0);
-        setSyncCode(targetChannel);
-        setPairingCode(code);
-        await handleCloudSyncDownload(targetChannel, true, true);
-        return;
-      }
-
-      if (data.data.sharedDeck || data.data.sharedDecks) {
-        showToast(s.t.detectedShareCodeImporting || "Detected share code in sync input. Importing...");
-        await handleImportFromCode(code);
-        return;
-      }
-
-      const serverVersion = typeof data.version === 'number' ? data.version : 0;
-      if (forceReconcile || manual || serverVersion > syncVersionRef.current) {
-        isPullingRef.current = true;
-        if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
-
-        // Read freshest local state AFTER await fetch() completes to avoid stale-closure clobbering
-        const live = latestStateRef.current;
-        const localState = {
-          myDecks: live.myDecks,
-          currentDeck: live.currentDeck,
-          archivedCards: live.archivedCards,
-          deletedDecks: live.deletedDecks,
-          deletedCards: live.deletedCards,
-          loadedDeckId: live.loadedDeckId,
-          streak: live.streak
-        };
-        const reconciled = reconcileProgressData(localState, data.data || {});
-
-        if (Array.isArray(reconciled.myDecks)) setMyDecks(reconciled.myDecks);
-        if (Array.isArray(reconciled.currentDeck)) setCurrentDeck(reconciled.currentDeck);
-        if (Array.isArray(reconciled.archivedCards) && setArchivedCards) setArchivedCards(reconciled.archivedCards);
-        if (reconciled.deletedDecks && setDeletedDecks) setDeletedDecks(reconciled.deletedDecks);
-        if (reconciled.deletedCards && setDeletedCards) setDeletedCards(reconciled.deletedCards);
-        if (reconciled.loadedDeckId !== undefined) setLoadedDeckId(reconciled.loadedDeckId);
-        if (reconciled.streak !== undefined) setStreak(reconciled.streak);
-
-        if (data.data.selectedModel) setSelectedModel(data.data.selectedModel);
-        if (data.data.cardOrderMode) setCardOrderMode(data.data.cardOrderMode);
-        if (data.data.servingMode) setServingMode(data.data.servingMode);
-        if (data.data.selectedEmbeddingModel) setSelectedEmbeddingModel(data.data.selectedEmbeddingModel);
-        if (data.data.focusMode) setFocusMode(data.data.focusMode);
-        if (data.data.questionTypeSettings) setQuestionTypeSettings(data.data.questionTypeSettings);
-        if (data.data.deckThemeEnabled !== undefined && setDeckThemeEnabled) setDeckThemeEnabled(data.data.deckThemeEnabled);
-        if (data.data.appTheme && setTheme) setTheme(data.data.appTheme);
-
-        syncVersionRef.current = serverVersion;
-        setSyncVersion(serverVersion);
-
-        if (manual || forceReconcile) {
-          setSyncCode(code);
-          if (manual) {
-            showToast(live.t.cloudSyncPulled || "Cloud sync: Progress merged & synced successfully.");
+        if (res.status === 404) {
+          if (code.length >= 64) {
+            // Server restarted or session expired — re-upload local state to re-hydrate the relay
+            await forcePushToCloud(code, false, { skipExpectedVersion: true });
+          } else {
+            showToast(s.t.syncCodeExpiredNotFound || "Sync code expired or not found.");
+            setSyncCode("");
+            setSyncVersion(0);
           }
+          return;
+        }
+        if (!res.ok) {
+          let reason = "Server error";
+          if (res.status === 413) reason = "Payload too large";
+          else if (res.status === 403) reason = "Access denied";
+          else if (res.status === 429) reason = "Rate limited";
+          else if (res.status === 400) reason = "Invalid request";
+          console.warn(`Failed to pull sync data: ${reason}`);
+          if (manual) showToast(`${s.t.failedToPullSync || "Failed to pull sync data:"} ${reason}`);
+          return;
+        }
 
-          // Push reconciled merged payload back with expectedVersion = serverVersion
+        const data = await safeJson(res);
+        if (!data || !data.data || typeof data.data !== 'object') {
+          if (manual) showToast(s.t?.syncError || "An unexpected error occurred.");
+          return;
+        }
+
+        if (typeof data.data.pointer === 'string' && data.data.pointer.length >= 4) {
+          const targetChannel = data.data.pointer.toUpperCase();
+          showToast(s.t.connectingSecureChannel || "Connecting to secure channel...");
+          if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
+          lastSyncedSigRef.current = hashPayload(buildSyncPayload());
+          syncVersionRef.current = 0;
+          setSyncVersion(0);
+          setSyncCode(targetChannel);
+          setPairingCode(code);
+          // Release current pairing-code lock before pulling targetChannel
+          inFlightPullRef.current = null;
+          await handleCloudSyncDownload(targetChannel, true, true);
+          return;
+        }
+
+        if (data.data.sharedDeck || data.data.sharedDecks) {
+          showToast(s.t.detectedShareCodeImporting || "Detected share code in sync input. Importing...");
+          await handleImportFromCode(code);
+          return;
+        }
+
+        const serverVersion = typeof data.version === 'number' ? data.version : 0;
+        if (forceReconcile || manual || serverVersion > syncVersionRef.current) {
+          if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
+
+          // Read freshest local state AFTER await fetch() completes to avoid stale-closure clobbering
+          const live = latestStateRef.current;
+          const localState = {
+            myDecks: live.myDecks,
+            currentDeck: live.currentDeck,
+            archivedCards: live.archivedCards,
+            deletedDecks: live.deletedDecks,
+            deletedCards: live.deletedCards,
+            loadedDeckId: live.loadedDeckId,
+            streak: live.streak
+          };
+          const reconciled = reconcileProgressData(localState, data.data || {});
+
           const reconciledPayload = buildSyncPayload({
             myDecks: reconciled.myDecks,
             currentDeck: reconciled.currentDeck,
@@ -397,38 +432,75 @@ export function useNeuroSync({
             deckThemeEnabled: data.data.deckThemeEnabled !== undefined ? data.data.deckThemeEnabled : live.deckThemeEnabled,
             appTheme: data.data.appTheme || live.theme
           });
+          // Mark reconciled payload as synced so auto-push doesn't echo it back
+          lastSyncedSigRef.current = hashPayload(reconciledPayload);
 
-          try {
-            const pushRes = await fetch(`${SYNC_API_BASE}/${encodeURIComponent(code)}`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                data: reconciledPayload,
-                expectedVersion: serverVersion,
-                datasetId,
-                type: 'sync'
-              })
-            });
-            const pushJson = await safeJson(pushRes);
-            if (pushRes.ok && typeof pushJson?.version === 'number') {
-              syncVersionRef.current = pushJson.version;
-              setSyncVersion(pushJson.version);
+          if (Array.isArray(reconciled.myDecks)) setMyDecks(reconciled.myDecks);
+          if (Array.isArray(reconciled.currentDeck)) setCurrentDeck(reconciled.currentDeck);
+          if (Array.isArray(reconciled.archivedCards) && setArchivedCards) setArchivedCards(reconciled.archivedCards);
+          if (reconciled.deletedDecks && setDeletedDecks) setDeletedDecks(reconciled.deletedDecks);
+          if (reconciled.deletedCards && setDeletedCards) setDeletedCards(reconciled.deletedCards);
+          if (reconciled.loadedDeckId !== undefined) setLoadedDeckId(reconciled.loadedDeckId);
+          if (reconciled.streak !== undefined) setStreak(reconciled.streak);
+
+          if (data.data.selectedModel) setSelectedModel(data.data.selectedModel);
+          if (data.data.cardOrderMode) setCardOrderMode(data.data.cardOrderMode);
+          if (data.data.servingMode) setServingMode(data.data.servingMode);
+          if (data.data.selectedEmbeddingModel) setSelectedEmbeddingModel(data.data.selectedEmbeddingModel);
+          if (data.data.focusMode) setFocusMode(data.data.focusMode);
+          if (data.data.questionTypeSettings) setQuestionTypeSettings(data.data.questionTypeSettings);
+          if (data.data.deckThemeEnabled !== undefined && setDeckThemeEnabled) setDeckThemeEnabled(data.data.deckThemeEnabled);
+          if (data.data.appTheme && setTheme) setTheme(data.data.appTheme);
+
+          syncVersionRef.current = serverVersion;
+          setSyncVersion(serverVersion);
+
+          if (manual || forceReconcile) {
+            setSyncCode(code);
+            if (manual) {
+              showToast(live.t.cloudSyncPulled || "Cloud sync: Progress merged & synced successfully.");
             }
-          } catch (err) {
-            console.error("Reconciled push error:", err);
+
+            try {
+              const pushRes = await fetch(`${SYNC_API_BASE}/${encodeURIComponent(code)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  data: reconciledPayload,
+                  expectedVersion: serverVersion,
+                  datasetId,
+                  type: 'sync'
+                })
+              });
+              const pushJson = await safeJson(pushRes);
+              if (pushRes.ok && typeof pushJson?.version === 'number') {
+                syncVersionRef.current = pushJson.version;
+                setSyncVersion(pushJson.version);
+              }
+            } catch (err) {
+              console.error("Reconciled push error:", err);
+            }
           }
+        } else if (manual) {
+          showToast(s.t?.syncUpToDate || "Connected! You are already up to date.");
         }
-      } else if (manual) {
-        showToast(s.t?.syncUpToDate || "Connected! You are already up to date.");
+      } catch (err) {
+        console.error("Auto-pull error", err);
+        if (manual) {
+          showToast(err.message === "Failed to fetch"
+            ? (s.t?.syncNetError || "Network connection failed.")
+            : (s.t?.syncError || "An unexpected error occurred."));
+        }
       }
-    } catch (err) {
-      console.error("Auto-pull error", err);
-      if (manual) {
-        showToast(err.message === "Failed to fetch"
-          ? (s.t?.syncNetError || "Network connection failed.")
-          : (s.t?.syncError || "An unexpected error occurred."));
+    };
+
+    const promise = runPull().finally(() => {
+      if (inFlightPullRef.current?.promise === promise) {
+        inFlightPullRef.current = null;
       }
-    }
+    });
+    inFlightPullRef.current = { code, promise };
+    return promise;
   }, [
     buildSyncPayload, datasetId, forcePushToCloud, handleImportFromCode, showToast,
     setMyDecks, setCurrentDeck, setArchivedCards, setDeletedDecks, setDeletedCards,
@@ -696,11 +768,19 @@ export function useNeuroSync({
     return () => window.removeEventListener('focus', onFocus);
   }, []);
 
-  // Debounced auto-push on any synced state change
+  // Debounced auto-push on genuine local state changes (skips mount & echoed pulls via signature comparison)
   useEffect(() => {
-    if (!syncCode) return;
-    if (isPullingRef.current) {
-      isPullingRef.current = false;
+    if (!syncCode) {
+      lastSyncedSigRef.current = null;
+      return;
+    }
+    const currentSig = hashPayload(buildSyncPayload());
+    if (lastSyncedSigRef.current === null) {
+      // Initial mount with existing syncCode — record baseline without pushing stale local state
+      lastSyncedSigRef.current = currentSig;
+      return;
+    }
+    if (currentSig === lastSyncedSigRef.current) {
       return;
     }
     if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
@@ -708,6 +788,8 @@ export function useNeuroSync({
       const s = latestStateRef.current;
       if (!s.syncCode) return;
       const payload = buildSyncPayload();
+      const payloadSig = hashPayload(payload);
+      if (payloadSig === lastSyncedSigRef.current) return;
       const body = { data: payload, datasetId, type: 'sync' };
       if (syncVersionRef.current > 0) {
         body.expectedVersion = syncVersionRef.current;
@@ -723,6 +805,7 @@ export function useNeuroSync({
           const nextVer = typeof resData?.version === 'number' ? resData.version : syncVersionRef.current + 1;
           syncVersionRef.current = nextVer;
           setSyncVersion(nextVer);
+          lastSyncedSigRef.current = payloadSig;
         } else if (res.status === 409) {
           // Concurrent update from another device — pull, reconcile, and push merged state
           await handlersRef.current.handleCloudSyncDownload?.(s.syncCode, false, true);

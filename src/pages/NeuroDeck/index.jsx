@@ -127,23 +127,35 @@ export default function NeuroDeck() {
   }, [deletedCards]);
 
   useEffect(() => {
-    localStorage.setItem('neurodeck-my-decks', JSON.stringify(myDecks));
+    try {
+      localStorage.setItem('neurodeck-my-decks', JSON.stringify(myDecks));
+    } catch (e) {
+      console.warn('Failed to persist neurodeck-my-decks (storage quota):', e);
+    }
   }, [myDecks]);
 
   useEffect(() => {
-    if (loadedDeckId) {
-      localStorage.setItem('neurodeck-loaded-deck-id', loadedDeckId);
-    } else {
-      localStorage.removeItem('neurodeck-loaded-deck-id');
-    }
+    try {
+      if (loadedDeckId) {
+        localStorage.setItem('neurodeck-loaded-deck-id', loadedDeckId);
+      } else {
+        localStorage.removeItem('neurodeck-loaded-deck-id');
+      }
+    } catch (e) {}
   }, [loadedDeckId]);
 
   useEffect(() => {
-    localStorage.setItem('neurodeck-progress', JSON.stringify(currentDeck));
+    try {
+      localStorage.setItem('neurodeck-progress', JSON.stringify(currentDeck));
+    } catch (e) {
+      console.warn('Failed to persist neurodeck-progress (storage quota):', e);
+    }
   }, [currentDeck]);
 
   useEffect(() => {
-    localStorage.setItem('neurodeck-current-index', currentIndex.toString());
+    try {
+      localStorage.setItem('neurodeck-current-index', currentIndex.toString());
+    } catch (e) {}
   }, [currentIndex]);
 
   const [selectedModel, setSelectedModel] = useState(() => {
@@ -289,7 +301,7 @@ export default function NeuroDeck() {
   });
 
   useEffect(() => {
-    localStorage.setItem('neurodeck-streak', streak.toString());
+    try { localStorage.setItem('neurodeck-streak', streak.toString()); } catch (e) {}
   }, [streak]);
 
   const [toastMessage, setToastMessage] = useState("");

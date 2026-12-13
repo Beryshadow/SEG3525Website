@@ -93,6 +93,8 @@ export const getDeckThemeStyles = (deckIdentifier, appTheme = 'dark') => {
     const shadowD = `hsl(${H}, 40%, 70%)`;
     const shadowDStrong = `hsl(${H}, 40%, 60%)`;
     const shadowL = `rgba(255, 255, 255, 0.9)`;
+    const neoAo = `hsla(${H}, 35%, 52%, 0.16)`;
+    const neoBevelD = `hsla(${H}, 35%, 60%, 0.18)`;
     const borderD = `hsl(${H}, 35%, 75%)`;
     const gradL = `rgba(255, 255, 255, 0.5)`;
     const gradD = `hsl(${H}, 45%, 78%)`;
@@ -105,6 +107,8 @@ export const getDeckThemeStyles = (deckIdentifier, appTheme = 'dark') => {
       '--shadow-d': shadowD,
       '--shadow-d-strong': shadowDStrong,
       '--shadow-l': shadowL,
+      '--neo-ao': neoAo,
+      '--neo-bevel-d': neoBevelD,
       '--border-d': borderD,
       '--grad-l': gradL,
       '--grad-d': gradD,

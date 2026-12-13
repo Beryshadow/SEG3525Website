@@ -213,4 +213,63 @@ describe('NeuroDeck sync-server security & reliability audit regressions', () =>
     const b2 = await r2.json();
     expect(b2.error).toMatch(/malformed json/i);
   });
+
+  it('R2-1: unknown /api/* paths return JSON 404 even with SPA static fallback enabled', async () => {
+    const spa = await startServer({ enableStatic: true });
+    try {
+      const r = await fetch(`${spa.baseUrl}/api/sync/TEST99/migrate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ newCode: 'EVIL99' })
+      });
+      expect(r.status).toBe(404);
+      expect(r.headers.get('content-type')).toMatch(/application\/json/);
+      const body = await r.json();
+      expect(body.error).toMatch(/not found/i);
+    } finally {
+      await spa.close();
+    }
+  });
+
+  it('R2-7: eviction protects actively subscribed SSE channels over idle channels', async () => {
+    const small = await startServer({ maxStoreSize: 2, createRateLimitMax: 20 });
+    try {
+      const activeCode = 'E'.repeat(64);
+      const idleCode = 'F'.repeat(64);
+      const thirdCode = 'G'.repeat(64);
+
+      await fetch(`${small.baseUrl}/api/sync/${activeCode}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data: { name: 'active' } })
+      });
+      // Subscribe SSE to activeCode (oldest entry!)
+      const ac = new AbortController();
+      const sub = await fetch(`${small.baseUrl}/api/sync/${activeCode}/subscribe`, { signal: ac.signal });
+      expect(sub.status).toBe(200);
+
+      await new Promise(r => setTimeout(r, 15));
+      await fetch(`${small.baseUrl}/api/sync/${idleCode}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data: { name: 'idle' } })
+      });
+
+      // Adding a 3rd entry should evict idleCode (no subscribers), NOT activeCode
+      await fetch(`${small.baseUrl}/api/sync/${thirdCode}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data: { name: 'third' } })
+      });
+
+      const activeCheck = await fetch(`${small.baseUrl}/api/sync/${activeCode}`);
+      const idleCheck = await fetch(`${small.baseUrl}/api/sync/${idleCode}`);
+      expect(activeCheck.status).toBe(200);
+      expect(idleCheck.status).toBe(404);
+
+      ac.abort();
+    } finally {
+      await small.close();
+    }
+  });
 });

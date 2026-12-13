@@ -40,13 +40,23 @@ function maskCode(code) {
     return crypto.createHash('sha256').update(code).digest('hex').slice(0, 6);
 }
 
-function createRateLimiter({ windowMs, max }) {
+const MAX_RATE_LIMIT_ENTRIES = 10000;
+
+function createRateLimiter({ windowMs, max, maxEntries = MAX_RATE_LIMIT_ENTRIES }) {
     const hits = new Map();
     return {
         check(key) {
             const now = Date.now();
             let entry = hits.get(key);
             if (!entry || now > entry.resetTime) {
+                if (!entry && hits.size >= maxEntries) {
+                    // Prune expired first, then evict oldest to bound memory strictly
+                    this.prune(now);
+                    if (hits.size >= maxEntries) {
+                        const oldestKey = hits.keys().next().value;
+                        if (oldestKey !== undefined) hits.delete(oldestKey);
+                    }
+                }
                 entry = { count: 1, resetTime: now + windowMs };
                 hits.set(key, entry);
                 return { allowed: true, remaining: max - 1, resetTime: entry.resetTime };
@@ -62,16 +72,37 @@ function createRateLimiter({ windowMs, max }) {
             for (const [k, v] of hits.entries()) {
                 if (now > v.resetTime) hits.delete(k);
             }
+        },
+        size() {
+            return hits.size;
         }
     };
 }
 
+function isTrustedProxyAddress(addr) {
+    if (typeof addr !== 'string') return false;
+    const ip = addr.replace(/^::ffff:/, '');
+    return (
+        ip === '127.0.0.1' ||
+        ip === '::1' ||
+        ip.startsWith('10.') ||
+        ip.startsWith('192.168.') ||
+        /^172\.(1[6-9]|2\d|3[0-1])\./.test(ip) ||
+        ip.startsWith('fd') ||
+        ip.startsWith('fc') ||
+        ip.startsWith('100.')
+    );
+}
+
 function getClientIp(req) {
-    const cfIp = req.headers['cf-connecting-ip'];
-    if (typeof cfIp === 'string' && cfIp.trim()) {
-        return cfIp.trim();
+    const remote = req.socket?.remoteAddress || '';
+    if (isTrustedProxyAddress(remote)) {
+        const cfIp = req.headers['cf-connecting-ip'];
+        if (typeof cfIp === 'string' && cfIp.trim() && cfIp.trim().length <= 64) {
+            return cfIp.trim();
+        }
     }
-    return req.ip || req.socket?.remoteAddress || 'unknown';
+    return req.ip || remote || 'unknown';
 }
 
 function createSyncApp(options = {}) {
@@ -180,17 +211,29 @@ function createSyncApp(options = {}) {
     }
 
     function evictOldest(store) {
-        let oldestCode = null;
-        let oldestTime = Infinity;
+        // Prefer evicting idle entries with no active SSE subscribers first
+        let oldestIdleCode = null;
+        let oldestIdleTime = Infinity;
+        let oldestAnyCode = null;
+        let oldestAnyTime = Infinity;
         for (const [k, v] of store.entries()) {
-            if (v.timestamp < oldestTime) {
-                oldestTime = v.timestamp;
-                oldestCode = k;
+            if (v.timestamp < oldestAnyTime) {
+                oldestAnyTime = v.timestamp;
+                oldestAnyCode = k;
+            }
+            const subs = subscriptions.get(k);
+            if ((!subs || subs.size === 0) && v.timestamp < oldestIdleTime) {
+                oldestIdleTime = v.timestamp;
+                oldestIdleCode = k;
             }
         }
-        if (oldestCode) {
-            deleteFromStore(store, oldestCode);
-            console.log(`[EVICT] Evicted oldest code #${maskCode(oldestCode)}`);
+        const victim = oldestIdleCode || oldestAnyCode;
+        if (victim) {
+            if (subscriptions.has(victim)) {
+                safeBroadcast(victim, { error: 'not_found' }, true);
+            }
+            deleteFromStore(store, victim);
+            console.log(`[EVICT] Evicted oldest code #${maskCode(victim)}`);
             return true;
         }
         return false;
@@ -531,6 +574,11 @@ function createSyncApp(options = {}) {
             version: entry.version,
             timestamp: entry.timestamp
         });
+    });
+
+    // Explicit 404 JSON fallback for unknown /api/* routes (never fall through to SPA index.html)
+    app.use('/api', (req, res) => {
+        return res.status(404).json({ error: 'API endpoint not found' });
     });
 
     // JSON error handler for /api/* so malformed JSON or oversized bodies never leak HTML stack traces
