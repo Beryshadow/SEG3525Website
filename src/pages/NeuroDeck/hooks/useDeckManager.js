@@ -4,6 +4,7 @@ export function useDeckManager({
   myDecks, setMyDecks,
   currentDeck, setCurrentDeck,
   archivedCards = [], setArchivedCards,
+  setDeletedDecks, setDeletedCards,
   loadedDeckId, setLoadedDeckId,
   streak, setStreak,
   showToast, confirm, t
@@ -114,16 +115,24 @@ export function useDeckManager({
        collectDeletes(id);
        
        setMyDecks(prev => prev.filter(d => !deleteIds.has(d.id)));
+       if (setDeletedDecks) {
+          const now = Date.now();
+          setDeletedDecks(prev => {
+             const next = { ...(prev || {}) };
+             deleteIds.forEach(did => { next[String(did)] = now; });
+             return next;
+          });
+       }
        if (deleteIds.has(loadedDeckId)) {
           setCurrentDeck([]);
           setLoadedDeckId(null);
        }
        showToast(t.decksDeleted || "Deck(s) deleted.");
     }
-  }, [myDecks, loadedDeckId, setMyDecks, setCurrentDeck, setLoadedDeckId, showToast]);
+  }, [myDecks, loadedDeckId, setMyDecks, setDeletedDecks, setCurrentDeck, setLoadedDeckId, confirm, showToast, t]);
 
   const renameDeck = useCallback((id, newName) => {
-    setMyDecks(prev => prev.map(d => d.id === id ? { ...d, name: newName } : d));
+    setMyDecks(prev => prev.map(d => d.id === id ? { ...d, name: newName, updatedAt: Date.now() } : d));
   }, [setMyDecks]);
 
   const handleDirectDropSave = useCallback((deckObj) => {
@@ -165,11 +174,13 @@ export function useDeckManager({
       }
     }
 
+    const now = Date.now();
     setCurrentDeck(prev => {
       const nextDeck = prev.map(card => {
         const changes = updateMap[String(card.id)];
         if (changes) {
-          return { ...card, ...changes };
+          const isCardReset = changes.score === 0 && changes.attempts === 0 && changes.isMastered === false;
+          return { ...card, ...changes, updatedAt: now, ...(isCardReset ? { resetAt: now } : {}) };
         }
         return card;
       });
@@ -197,12 +208,23 @@ export function useDeckManager({
 
     if (isConfirmed) {
       const toArchive = currentDeck.filter(card => idSet.has(String(card.id)));
-      const nowIso = new Date().toISOString();
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
       if (setArchivedCards && toArchive.length > 0) {
         setArchivedCards(prev => [
-          ...toArchive.map(c => ({ ...c, _archivedAt: nowIso, _archivedFromDeckId: loadedDeckId || null })),
+          ...toArchive.map(c => ({ ...c, _archivedAt: nowIso, archivedAt: nowMs, _archivedFromDeckId: loadedDeckId || null })),
           ...(prev || [])
         ]);
+      }
+      if (setDeletedCards) {
+        setDeletedCards(prev => {
+          const next = { ...(prev || {}) };
+          toArchive.forEach(c => {
+            const key = c.id || c.question;
+            if (key) next[String(key)] = nowMs;
+          });
+          return next;
+        });
       }
       setCurrentDeck(prev => {
         const nextDeck = prev.filter(card => !idSet.has(String(card.id)));
@@ -213,30 +235,47 @@ export function useDeckManager({
       });
       showToast(t.cardsArchivedToast || "Question archived. You can restore it in Settings (or press Ctrl+Z).");
     }
-  }, [currentDeck, loadedDeckId, setArchivedCards, setCurrentDeck, setMyDecks, confirm, showToast, t]);
+  }, [currentDeck, loadedDeckId, setArchivedCards, setDeletedCards, setCurrentDeck, setMyDecks, confirm, showToast, t]);
 
   const handleRestoreArchivedCard = useCallback((cardId) => {
     if (!setArchivedCards) return;
     const target = (archivedCards || []).find(c => String(c.id) === String(cardId));
     if (!target) return;
-    const { _archivedAt, _archivedFromDeckId, ...cleanCard } = target;
+    const { _archivedAt, archivedAt, _archivedFromDeckId, ...cleanCard } = target;
+    const restoredCard = { ...cleanCard, updatedAt: Date.now() };
     setArchivedCards(prev => (prev || []).filter(c => String(c.id) !== String(cardId)));
+    if (setDeletedCards) {
+      const key = cleanCard.id || cleanCard.question;
+      if (key) {
+        setDeletedCards(prev => {
+          if (!prev || !prev[String(key)]) return prev;
+          const next = { ...prev };
+          delete next[String(key)];
+          return next;
+        });
+      }
+    }
     setCurrentDeck(prev => {
-      if (prev.some(c => String(c.id) === String(cleanCard.id))) return prev;
-      const nextDeck = [...prev, cleanCard];
+      if (prev.some(c => String(c.id) === String(restoredCard.id))) return prev;
+      const nextDeck = [...prev, restoredCard];
       if (loadedDeckId && setMyDecks) {
         setMyDecks(currDecks => currDecks.map(d => d.id === loadedDeckId ? { ...d, deck: nextDeck } : d));
       }
       return nextDeck;
     });
     showToast(t.cardRestoredToast || "Question restored to active deck!");
-  }, [archivedCards, setArchivedCards, setCurrentDeck, loadedDeckId, setMyDecks, showToast, t]);
+  }, [archivedCards, setArchivedCards, setDeletedCards, setCurrentDeck, loadedDeckId, setMyDecks, showToast, t]);
 
   const handlePermanentDeleteArchivedCard = useCallback((cardId) => {
     if (!setArchivedCards) return;
+    const target = (archivedCards || []).find(c => String(c.id) === String(cardId));
     setArchivedCards(prev => (prev || []).filter(c => String(c.id) !== String(cardId)));
+    if (setDeletedCards) {
+      const key = (target && (target.id || target.question)) || cardId;
+      setDeletedCards(prev => ({ ...(prev || {}), [String(key)]: Date.now() }));
+    }
     showToast(t.cardPermanentlyDeleted || "Archived question permanently removed.");
-  }, [setArchivedCards, showToast, t]);
+  }, [archivedCards, setArchivedCards, setDeletedCards, showToast, t]);
   
   const handleToggleDeckCompleted = useCallback((id) => {
     setMyDecks(prev => prev.map(d => d.id === id ? { ...d, completed: !d.completed } : d));
@@ -395,13 +434,21 @@ export function useDeckManager({
        ids.forEach(id => collectDeletes(id));
        
        setMyDecks(prev => prev.filter(d => !deleteIds.has(d.id)));
+       if (setDeletedDecks) {
+          const now = Date.now();
+          setDeletedDecks(prev => {
+             const next = { ...(prev || {}) };
+             deleteIds.forEach(did => { next[String(did)] = now; });
+             return next;
+          });
+       }
        if (deleteIds.has(loadedDeckId)) {
           setCurrentDeck([]);
           setLoadedDeckId(null);
        }
        showToast(t.decksDeletedMsg || "Decks deleted.");
     }
-  }, [myDecks, loadedDeckId, setMyDecks, setCurrentDeck, setLoadedDeckId, showToast]);
+  }, [myDecks, loadedDeckId, setMyDecks, setDeletedDecks, setCurrentDeck, setLoadedDeckId, confirm, showToast, t]);
 
   const handleBatchMoveDecks = useCallback((draggedIds, targetParentId) => {
     setMyDecks(prev => {

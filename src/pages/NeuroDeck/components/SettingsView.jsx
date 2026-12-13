@@ -1756,7 +1756,7 @@ export const SettingsView = ({
               </div>
             </div>
             <p className="text-[10px] text-[var(--text-muted)] mt-2">
-              {syncCode ? (t?.syncDescActive || "Auto-sync is enabled. Changes will be pushed and pulled automatically in the background.") : (t?.syncDescInactive || "Enter a code to enable automatic cross-device sync (expires after 5 minutes of inactivity). Share codes expire after 3 days.")}
+              {syncCode ? (t?.syncDescActive || "Auto-sync is enabled. Changes will be pushed and pulled automatically in the background.") : (t?.syncDescInactive || "Enter a pairing or sync code to enable automatic cross-device sync. Pairing codes expire in 5 minutes; sync & share data expire after 3 days of inactivity.")}
             </p>
             {syncCode && (
               <div className="mt-6 flex flex-col items-center p-4 neu-pressed rounded-2xl max-w-xs mx-auto lg:mx-0">
@@ -1771,13 +1771,13 @@ export const SettingsView = ({
                    className="bg-white p-2 rounded-xl cursor-pointer hover:opacity-80 transition-opacity"
                    title="Click to copy link"
                    onClick={() => {
-                       const url = `${window.location.origin}${window.location.pathname}?sync=${syncCode}`;
+                       const url = `${window.location.origin}${window.location.pathname}#sync=${pairingCode || syncCode}`;
                        navigator.clipboard.writeText(url).then(() => {
                            showToast(t.linkCopied || "Link copied to clipboard!");
                        });
                    }}
                 >
-                  <QRCodeSVG value={`${window.location.origin}${window.location.pathname}?sync=${syncCode}`} size={150} />
+                  <QRCodeSVG value={`${window.location.origin}${window.location.pathname}#sync=${pairingCode || syncCode}`} size={150} />
                 </div>
               </div>
             )}

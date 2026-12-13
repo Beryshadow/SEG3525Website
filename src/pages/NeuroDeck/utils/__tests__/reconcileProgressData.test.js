@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { reconcileProgressData } from '../helpers';
+import { reconcileProgressData, generateSecureCode } from '../helpers';
 
 const card = (q, extra = {}) => ({ id: q, question: q, score: 0, attempts: 0, ...extra });
 const deck = (id, name, cards) => ({ id, name, deck: cards, completed: false, parentId: null });
@@ -85,5 +85,74 @@ describe('reconcileProgressData — currentDeck across devices (sync-merge bug r
       { myDecks: [deck('d1', 'Empty', [])], currentDeck: [], loadedDeckId: 'd1', streak: 0 }
     );
     expect(result.currentDeck).toEqual([]);
+  });
+
+  it('H4: honors deletedDecks & deletedCards tombstones so deletions do not resurrect', () => {
+    const now = Date.now();
+    const result = reconcileProgressData(
+      {
+        myDecks: [deck('d1', 'Keep', [card('c1')])],
+        currentDeck: [card('c1')],
+        loadedDeckId: 'd1',
+        deletedDecks: { d2: now },
+        deletedCards: { c2: now },
+        streak: 0
+      },
+      {
+        myDecks: [
+          deck('d1', 'Keep', [card('c1'), card('c2')]),
+          deck('d2', 'DeletedDeck', [card('c3')])
+        ],
+        currentDeck: [card('c1'), card('c2')],
+        loadedDeckId: 'd1',
+        streak: 0
+      }
+    );
+
+    expect(result.myDecks.map(d => d.id)).toEqual(['d1']);
+    expect(result.myDecks[0].deck.map(c => c.id)).toEqual(['c1']);
+    expect(result.currentDeck.map(c => c.id)).toEqual(['c1']);
+    expect(result.deletedDecks.d2).toBe(now);
+    expect(result.deletedCards.c2).toBe(now);
+  });
+
+  it('H4: honors card resetAt so an explicit progress reset is not overwritten by stale mastery', () => {
+    const olderReview = new Date(Date.now() - 60_000).toISOString();
+    const resetTime = Date.now();
+    const result = reconcileProgressData(
+      {
+        myDecks: [],
+        currentDeck: [card('q1', { score: 0, attempts: 0, isMastered: false, resetAt: resetTime })],
+        loadedDeckId: 'd1',
+        streak: 0
+      },
+      {
+        myDecks: [],
+        currentDeck: [card('q1', { score: 10, attempts: 5, isMastered: true, lastReviewed: olderReview })],
+        loadedDeckId: 'd1',
+        streak: 0
+      }
+    );
+
+    expect(result.currentDeck[0].score).toBe(0);
+    expect(result.currentDeck[0].isMastered).toBe(false);
+  });
+
+  it('M4: does not crash on null card entries or non-array decks in malformed cloud payloads', () => {
+    const result = reconcileProgressData(
+      { myDecks: [deck('d1', 'Valid', [card('c1')])], currentDeck: [card('c1')], loadedDeckId: 'd1', streak: 1 },
+      { myDecks: [null, { id: 'd1', deck: [null, 'corrupt', card('c2')] }, { id: 'd2', deck: 'not-an-array' }], currentDeck: [null, card('c2')], loadedDeckId: 'd1', streak: 2 }
+    );
+
+    expect(result.myDecks.find(d => d.id === 'd1').deck.map(c => c.id).sort()).toEqual(['c1', 'c2']);
+    expect(result.myDecks.find(d => d.id === 'd2').deck).toEqual([]);
+    expect(result.currentDeck.map(c => c.id).sort()).toEqual(['c1', 'c2']);
+  });
+
+  it('H2: generateSecureCode always emits exact length from unambiguous alphabet', () => {
+    for (let i = 0; i < 50; i++) {
+      const code = generateSecureCode(6);
+      expect(code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
+    }
   });
 });

@@ -126,17 +126,83 @@ export const getDeckThemeStyles = (deckIdentifier, appTheme = 'dark') => {
 
 
 /**
+ * Cryptographically strong alphanumeric code generator (Crockford-style unambiguous alphabet).
+ */
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const generateSecureCode = (length = 6) => {
+  const bytes = new Uint8Array(length);
+  if (typeof globalThis !== 'undefined' && globalThis.crypto && globalThis.crypto.getRandomValues) {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    out += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length];
+  }
+  return out;
+};
+
+/**
  * Smart Progress Reconciliator: Merges local and cloud state without data loss.
- * Prioritizes higher study progress for cards/decks and merges deck collections.
+ * Supports deletion tombstones (deletedDecks / deletedCards), archivedCards merging,
+ * deck rename timestamps, and defensive null/type guards against malformed payloads.
  */
 export const reconcileProgressData = (localData = {}, cloudData = {}) => {
-  if (!localData || !localData.myDecks) return cloudData || {};
-  if (!cloudData || !cloudData.myDecks) return localData || {};
+  const safeLocal = (localData && typeof localData === 'object' && !Array.isArray(localData)) ? localData : {};
+  const safeCloud = (cloudData && typeof cloudData === 'object' && !Array.isArray(cloudData)) ? cloudData : {};
+
+  if (!Array.isArray(safeLocal.myDecks)) return safeCloud;
+  if (!Array.isArray(safeCloud.myDecks)) return safeLocal;
+
+  const isValidObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+
+  const mergeTombstones = (mapA, mapB) => {
+    const merged = {};
+    const apply = (src) => {
+      if (!isValidObj(src)) return;
+      for (const [k, v] of Object.entries(src)) {
+        if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+        const ts = typeof v === 'number' && Number.isFinite(v) ? v : 0;
+        if (ts > 0 && (!merged[k] || ts > merged[k])) {
+          merged[k] = ts;
+        }
+      }
+    };
+    apply(mapA);
+    apply(mapB);
+    return merged;
+  };
+
+  const mergedDeletedDecks = mergeTombstones(safeLocal.deletedDecks, safeCloud.deletedDecks);
+  const mergedDeletedCards = mergeTombstones(safeLocal.deletedCards, safeCloud.deletedCards);
+
+  const isDeletedByTombstone = (key, itemUpdatedAt, tombstones) => {
+    if (!key) return false;
+    const deletedAt = tombstones[key];
+    if (!deletedAt) return false;
+    const updatedAt = typeof itemUpdatedAt === 'number' && Number.isFinite(itemUpdatedAt) ? itemUpdatedAt : 0;
+    return deletedAt >= updatedAt;
+  };
 
   // Helper to reconcile progress of two card items
   const reconcileCard = (cardA, cardB) => {
-    if (!cardA) return cardB;
-    if (!cardB) return cardA;
+    if (!isValidObj(cardA)) return isValidObj(cardB) ? cardB : null;
+    if (!isValidObj(cardB)) return cardA;
+
+    const resetA = typeof cardA.resetAt === 'number' ? cardA.resetAt : 0;
+    const resetB = typeof cardB.resetAt === 'number' ? cardB.resetAt : 0;
+    const reviewedA = cardA.lastReviewed ? new Date(cardA.lastReviewed).getTime() || 0 : 0;
+    const reviewedB = cardB.lastReviewed ? new Date(cardB.lastReviewed).getTime() || 0 : 0;
+
+    if (resetA > 0 && resetA > reviewedB && resetA >= resetB) {
+      return { ...cardA, resetAt: resetA };
+    }
+    if (resetB > 0 && resetB > reviewedA && resetB > resetA) {
+      return { ...cardB, resetAt: resetB };
+    }
 
     const attemptsA = cardA.attempts || 0;
     const attemptsB = cardB.attempts || 0;
@@ -149,14 +215,14 @@ export const reconcileProgressData = (localData = {}, cloudData = {}) => {
     const score = Math.max(scoreA, scoreB);
     const attempts = Math.max(attemptsA, attemptsB);
     const lastReviewed = (cardA.lastReviewed && cardB.lastReviewed)
-      ? (new Date(cardA.lastReviewed) > new Date(cardB.lastReviewed) ? cardA.lastReviewed : cardB.lastReviewed)
+      ? (reviewedA > reviewedB ? cardA.lastReviewed : cardB.lastReviewed)
       : (cardA.lastReviewed || cardB.lastReviewed);
 
-    let history = Array.isArray(cardA.history) ? [...cardA.history] : [];
+    let history = Array.isArray(cardA.history) ? cardA.history.filter(isValidObj) : [];
     if (Array.isArray(cardB.history)) {
       const existing = new Set(history.map(h => h.timestamp || h.date || JSON.stringify(h)));
       for (const h of cardB.history) {
-        if (h && !existing.has(h.timestamp || h.date || JSON.stringify(h))) {
+        if (isValidObj(h) && !existing.has(h.timestamp || h.date || JSON.stringify(h))) {
           history.push(h);
         }
       }
@@ -174,21 +240,30 @@ export const reconcileProgressData = (localData = {}, cloudData = {}) => {
     };
   };
 
-  // Helper to reconcile a card array (deck)
-  const reconcileCardArray = (cardsA = [], cardsB = []) => {
+  // Helper to reconcile a card array (deck) safely
+  const reconcileCardArray = (rawA, rawB) => {
+    const cardsA = Array.isArray(rawA) ? rawA.filter(isValidObj) : [];
+    const cardsB = Array.isArray(rawB) ? rawB.filter(isValidObj) : [];
+
     const cardMap = new Map();
     for (const card of cardsA) {
       const key = card.id || card.question;
-      if (key) cardMap.set(key, card);
+      if (key && !isDeletedByTombstone(String(key), card.updatedAt, mergedDeletedCards)) {
+        cardMap.set(key, card);
+      }
     }
     const result = [];
     const processedKeys = new Set();
 
     for (const cardB of cardsB) {
       const key = cardB.id || cardB.question;
+      if (key && isDeletedByTombstone(String(key), cardB.updatedAt, mergedDeletedCards)) {
+        processedKeys.add(key);
+        continue;
+      }
       if (key && cardMap.has(key)) {
         const mergedCard = reconcileCard(cardMap.get(key), cardB);
-        result.push(mergedCard);
+        if (mergedCard) result.push(mergedCard);
         processedKeys.add(key);
       } else {
         result.push(cardB);
@@ -198,7 +273,7 @@ export const reconcileProgressData = (localData = {}, cloudData = {}) => {
 
     for (const cardA of cardsA) {
       const key = cardA.id || cardA.question;
-      if (key && !processedKeys.has(key)) {
+      if (key && !processedKeys.has(key) && !isDeletedByTombstone(String(key), cardA.updatedAt, mergedDeletedCards)) {
         result.push(cardA);
       }
     }
@@ -206,91 +281,137 @@ export const reconcileProgressData = (localData = {}, cloudData = {}) => {
     return result;
   };
 
-  // 1. Reconcile `myDecks`
-  const localDecks = Array.isArray(localData.myDecks) ? localData.myDecks : [];
-  const cloudDecks = Array.isArray(cloudData.myDecks) ? cloudData.myDecks : [];
+  // 1. Reconcile `myDecks` (respecting deletedDecks tombstones and rename timestamps)
+  const localDecks = safeLocal.myDecks.filter(isValidObj);
+  const cloudDecks = safeCloud.myDecks.filter(isValidObj);
   const deckMap = new Map();
 
   for (const d of localDecks) {
-    if (d && d.id) deckMap.set(d.id, d);
+    if (d.id && !isDeletedByTombstone(String(d.id), d.updatedAt, mergedDeletedDecks)) {
+      deckMap.set(d.id, d);
+    }
   }
 
   const mergedDecks = [];
   const processedDeckIds = new Set();
 
   for (const cloudDeck of cloudDecks) {
-    if (!cloudDeck || !cloudDeck.id) continue;
+    if (!cloudDeck.id) continue;
+    if (isDeletedByTombstone(String(cloudDeck.id), cloudDeck.updatedAt, mergedDeletedDecks)) {
+      processedDeckIds.add(cloudDeck.id);
+      continue;
+    }
     if (deckMap.has(cloudDeck.id)) {
       const localDeck = deckMap.get(cloudDeck.id);
-      const mergedCardArray = reconcileCardArray(localDeck.deck || [], cloudDeck.deck || []);
+      const mergedCardArray = reconcileCardArray(localDeck.deck, cloudDeck.deck);
+      const localUpdated = typeof localDeck.updatedAt === 'number' ? localDeck.updatedAt : 0;
+      const cloudUpdated = typeof cloudDeck.updatedAt === 'number' ? cloudDeck.updatedAt : 0;
+      const resolvedName = localUpdated > cloudUpdated
+        ? (localDeck.name || cloudDeck.name)
+        : (cloudDeck.name || localDeck.name);
       mergedDecks.push({
         ...localDeck,
         ...cloudDeck,
-        name: cloudDeck.name || localDeck.name,
+        name: resolvedName,
+        updatedAt: Math.max(localUpdated, cloudUpdated) || undefined,
         completed: (cloudDeck.completed || localDeck.completed) && (mergedCardArray.length > 0 ? mergedCardArray.every(c => c.isMastered || c.mastered) : false),
         deck: mergedCardArray
       });
       processedDeckIds.add(cloudDeck.id);
     } else {
-      mergedDecks.push(cloudDeck);
+      mergedDecks.push({
+        ...cloudDeck,
+        deck: reconcileCardArray([], cloudDeck.deck)
+      });
       processedDeckIds.add(cloudDeck.id);
     }
   }
 
   for (const localDeck of localDecks) {
-    if (localDeck && localDeck.id && !processedDeckIds.has(localDeck.id)) {
-      mergedDecks.push(localDeck);
+    if (localDeck.id && !processedDeckIds.has(localDeck.id) && !isDeletedByTombstone(String(localDeck.id), localDeck.updatedAt, mergedDeletedDecks)) {
+      mergedDecks.push({
+        ...localDeck,
+        deck: reconcileCardArray(localDeck.deck, [])
+      });
     }
   }
 
   // 2. Reconcile `currentDeck`
-  // The current deck is a workbench that may hold DIFFERENT decks on different
-  // devices. Union-merging two different decks corrupts both (a 3-card custom
-  // deck unioned into the 196-card default produced a 199-card hybrid).
-  // Rules:
-  //  - Same deck on both sides (same loadedDeckId, or both unloaded with high
-  //    card overlap, e.g. the default deck studied on two devices): union —
-  //    per-card progress merges.
-  //  - Different decks: a LOADED workbench is never overwritten by an
-  //    UNLOADED one (a freshly mounted device broadcasting a fallback default
-  //    state must not yank a device that is actively studying a chosen deck).
-  //    Otherwise the cloud state wins as a coherent snapshot — an idle
-  //    default-deck device mirrors the deck another device actually loaded.
+  const safeLocalCurrent = Array.isArray(safeLocal.currentDeck) ? safeLocal.currentDeck.filter(isValidObj) : [];
+  const hasCloudCurrent = Array.isArray(safeCloud.currentDeck);
+  const safeCloudCurrent = hasCloudCurrent ? safeCloud.currentDeck.filter(isValidObj) : [];
+
   const sameLoadedDeck =
-    !!localData.loadedDeckId &&
-    localData.loadedDeckId === cloudData.loadedDeckId;
+    !!safeLocal.loadedDeckId &&
+    safeLocal.loadedDeckId === safeCloud.loadedDeckId;
   const overlapOf = (a = [], b = []) => {
     if (a.length === 0 || b.length === 0) return 0;
-    const keysB = new Set(b.map(c => c.id || c.question).filter(Boolean));
-    const shared = a.filter(c => keysB.has(c.id || c.question)).length;
+    const keysB = new Set(b.map(c => c && (c.id || c.question)).filter(Boolean));
+    const shared = a.filter(c => c && keysB.has(c.id || c.question)).length;
     return shared / Math.min(a.length, b.length);
   };
   const bothUnloaded =
-    !localData.loadedDeckId && !cloudData.loadedDeckId;
+    !safeLocal.loadedDeckId && !safeCloud.loadedDeckId;
   const shouldUnion = sameLoadedDeck ||
     (bothUnloaded &&
-      overlapOf(localData.currentDeck || [], cloudData.currentDeck || []) >= 0.5);
+      overlapOf(safeLocalCurrent, safeCloudCurrent) >= 0.5);
   const localLoadedCloudNot =
-    !!localData.loadedDeckId && !cloudData.loadedDeckId;
+    !!safeLocal.loadedDeckId && !safeCloud.loadedDeckId;
+
   let mergedCurrentDeck;
   if (shouldUnion) {
-    mergedCurrentDeck = reconcileCardArray(localData.currentDeck || [], cloudData.currentDeck || []);
+    mergedCurrentDeck = reconcileCardArray(safeLocalCurrent, safeCloudCurrent);
   } else if (localLoadedCloudNot) {
-    mergedCurrentDeck = localData.currentDeck || [];
+    mergedCurrentDeck = reconcileCardArray(safeLocalCurrent, []);
   } else {
-    mergedCurrentDeck = Array.isArray(cloudData.currentDeck) ? cloudData.currentDeck : (localData.currentDeck || []);
+    mergedCurrentDeck = hasCloudCurrent
+      ? reconcileCardArray([], safeCloudCurrent)
+      : reconcileCardArray(safeLocalCurrent, []);
   }
-  const mergedLoadedDeckId = localLoadedCloudNot && !shouldUnion
-    ? localData.loadedDeckId
-    : (cloudData.loadedDeckId !== undefined ? cloudData.loadedDeckId : localData.loadedDeckId);
 
-  // 3. Reconcile `streak`
-  const mergedStreak = Math.max(localData.streak || 0, cloudData.streak || 0);
+  let mergedLoadedDeckId = localLoadedCloudNot && !shouldUnion
+    ? safeLocal.loadedDeckId
+    : (safeCloud.loadedDeckId !== undefined ? safeCloud.loadedDeckId : safeLocal.loadedDeckId);
+
+  // If the loaded deck was deleted via tombstone, clear loadedDeckId
+  if (mergedLoadedDeckId && mergedDeletedDecks[String(mergedLoadedDeckId)]) {
+    const surviving = mergedDecks.find(d => d.id === mergedLoadedDeckId);
+    if (!surviving) {
+      mergedLoadedDeckId = null;
+    }
+  }
+
+  // 3. Reconcile `archivedCards`
+  const localArchived = Array.isArray(safeLocal.archivedCards) ? safeLocal.archivedCards.filter(isValidObj) : [];
+  const cloudArchived = Array.isArray(safeCloud.archivedCards) ? safeCloud.archivedCards.filter(isValidObj) : [];
+  const activeKeys = new Set(mergedCurrentDeck.map(c => String(c.id || c.question)));
+  const archiveMap = new Map();
+  for (const item of [...cloudArchived, ...localArchived]) {
+    const key = item.id || item.question;
+    if (!key) continue;
+    const strKey = String(key);
+    if (activeKeys.has(strKey)) continue;
+    if (isDeletedByTombstone(strKey, item.archivedAt || item.updatedAt, mergedDeletedCards)) continue;
+    const prev = archiveMap.get(strKey);
+    if (!prev || (item.archivedAt || 0) >= (prev.archivedAt || 0)) {
+      archiveMap.set(strKey, item);
+    }
+  }
+  const mergedArchivedCards = Array.from(archiveMap.values());
+
+  // 4. Reconcile `streak`
+  const mergedStreak = Math.max(
+    typeof safeLocal.streak === 'number' ? safeLocal.streak : 0,
+    typeof safeCloud.streak === 'number' ? safeCloud.streak : 0
+  );
 
   return {
-    ...cloudData,
+    ...safeCloud,
     myDecks: mergedDecks,
     currentDeck: mergedCurrentDeck,
+    archivedCards: mergedArchivedCards,
+    deletedDecks: mergedDeletedDecks,
+    deletedCards: mergedDeletedCards,
     streak: mergedStreak,
     loadedDeckId: mergedLoadedDeckId
   };

@@ -88,11 +88,43 @@ export default function NeuroDeck() {
     }
   });
 
+  const [deletedDecks, setDeletedDecks] = useState(() => {
+    try {
+      const saved = localStorage.getItem('neurodeck-deleted-decks');
+      const parsed = saved ? JSON.parse(saved) : null;
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch (e) {
+      return {};
+    }
+  });
+
+  const [deletedCards, setDeletedCards] = useState(() => {
+    try {
+      const saved = localStorage.getItem('neurodeck-deleted-cards');
+      const parsed = saved ? JSON.parse(saved) : null;
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch (e) {
+      return {};
+    }
+  });
+
   useEffect(() => {
     try {
       localStorage.setItem('neurodeck-archived-cards', JSON.stringify(archivedCards));
     } catch (e) {}
   }, [archivedCards]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('neurodeck-deleted-decks', JSON.stringify(deletedDecks));
+    } catch (e) {}
+  }, [deletedDecks]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('neurodeck-deleted-cards', JSON.stringify(deletedCards));
+    } catch (e) {}
+  }, [deletedCards]);
 
   useEffect(() => {
     localStorage.setItem('neurodeck-my-decks', JSON.stringify(myDecks));
@@ -276,7 +308,7 @@ export default function NeuroDeck() {
     handleDeleteCards, handleRestoreArchivedCard, handlePermanentDeleteArchivedCard,
     handleToggleDeckCompleted, handleExportProgress,
     handleExportWithoutProgress, handleImport, handleImportProgress
-  } = useDeckManager({ myDecks, setMyDecks, currentDeck, setCurrentDeck, archivedCards, setArchivedCards, loadedDeckId, setLoadedDeckId, streak, setStreak, showToast, confirm, t });
+  } = useDeckManager({ myDecks, setMyDecks, currentDeck, setCurrentDeck, archivedCards, setArchivedCards, setDeletedDecks, setDeletedCards, loadedDeckId, setLoadedDeckId, streak, setStreak, showToast, confirm, t });
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -333,7 +365,9 @@ export default function NeuroDeck() {
     handleConnectSyncCode, forcePushToCloud, handleGenerateSyncCode,
     handleClearCloudData, handleShareToCode, handleImportFromCode
   } = useNeuroSync({
-    myDecks, setMyDecks, currentDeck, setCurrentDeck, loadedDeckId, setLoadedDeckId,
+    myDecks, setMyDecks, currentDeck, setCurrentDeck,
+    archivedCards, setArchivedCards, deletedDecks, setDeletedDecks, deletedCards, setDeletedCards,
+    loadedDeckId, setLoadedDeckId,
     streak, setStreak, selectedModel, setSelectedModel, cardOrderMode, setCardOrderMode,
     servingMode, setServingMode, selectedEmbeddingModel, setSelectedEmbeddingModel,
     focusMode, setFocusMode, questionTypeSettings, setQuestionTypeSettings,
@@ -366,23 +400,23 @@ export default function NeuroDeck() {
   }, [jumpToDeterministicPriorityCard, setView, showToast, t]);
 
 
-  // Automatically connect if ?sync= or ?share= is provided in the URL
+  // Automatically connect if #sync= / #share= (preferred, never sent to server) or legacy ?sync= / ?share= is provided
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    const syncParam = params.get('sync');
-    const shareParam = params.get('share');
+    const hashStr = location.hash ? location.hash.replace(/^#/, '') : '';
+    const hashParams = new URLSearchParams(hashStr);
+    const queryParams = new URLSearchParams(location.search);
+    const syncParam = hashParams.get('sync') || queryParams.get('sync');
+    const shareParam = hashParams.get('share') || queryParams.get('share');
     if (syncParam) {
-       // Only trigger download if we aren't already connected to this code
-       if (syncParam !== syncCode) {
-           handleCloudSyncDownload(syncParam, true);
+       if (syncParam.toUpperCase() !== (syncCode || '').toUpperCase()) {
+           handleCloudSyncDownload(syncParam, true, true);
        }
-       // Clean up URL so it doesn't stay there if user disconnects later
        navigate(location.pathname, { replace: true });
     } else if (shareParam) {
        handleImportFromCode(shareParam);
        navigate(location.pathname, { replace: true });
     }
-  }, [location.search, location.pathname, navigate, syncCode, handleCloudSyncDownload, handleImportFromCode]);
+  }, [location.hash, location.search, location.pathname, navigate, syncCode, handleCloudSyncDownload, handleImportFromCode]);
 
   const themeClass = appTheme === 'light' ? 'light-mode' : (appTheme === 'dark' ? '' : `theme-${appTheme}`);
   const isDeckMastered = currentDeck.length > 0 && currentDeck.every(q => q.isMastered);
