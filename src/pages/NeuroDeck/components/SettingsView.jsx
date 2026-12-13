@@ -26,7 +26,7 @@ export const SettingsView = ({
   const [inputSyncCode, setInputSyncCode] = useState(syncCode || "");
   const [importCode, setImportCode] = useState("");
   const [settingsLevel, setSettingsLevel] = useState('basic');
-  const [activeTab, setActiveTab] = useState('decks');
+  const [activeTab, setActiveTab] = useState('algorithm');
   const [showStrictnessInfo, setShowStrictnessInfo] = useState(false);
   const [leniencyBias, setLeniencyBias] = useState(() => {
     try {
@@ -417,20 +417,20 @@ export const SettingsView = ({
   };
 
   const basicNavItems = [
-    { id: 'decks', icon: <SaveIcon />, label: t.deckManagementTitle || t.myDecksTitle || "Deck Management" },
     { id: 'algorithm', icon: <ClockIcon />, label: t.algorithmTab || "Study & Strictness" },
-    { id: 'generator', icon: <SparklesIcon />, label: t.llmGeneratorTitle || "AI Generator" },
-    { id: 'backup', icon: <DownloadIcon />, label: t.dataBackup || "Data & Archive" }
+    { id: 'decks', icon: <SaveIcon />, label: t.deckManagementTitle || t.myDecksTitle || "Deck Management" },
+    { id: 'generator', icon: <SparklesIcon />, label: t.llmGeneratorTitle || "AI Generator" }
   ];
   const advancedNavItems = [
     { id: 'nli', icon: <CpuIcon />, label: t.aiModelTitle || "AI Models" },
-    { id: 'sync', icon: <UploadIcon />, label: t.cloudSyncTitle || "Cloud Sync" }
+    { id: 'sync', icon: <UploadIcon />, label: t.cloudSyncTitle || "Cloud Sync" },
+    { id: 'backup', icon: <DownloadIcon />, label: t.dataBackup || "Data & Archive" }
   ];
   const navItems = settingsLevel === 'basic' ? basicNavItems : advancedNavItems;
 
   const switchSettingsLevel = (level) => {
     setSettingsLevel(level);
-    setActiveTab(level === 'basic' ? 'decks' : 'nli');
+    setActiveTab(level === 'basic' ? 'algorithm' : 'nli');
   };
 
   const handleShare = async (withProgress, shareHierarchy) => {
@@ -455,8 +455,8 @@ export const SettingsView = ({
   // Scroll-spy on desktop (lg+) so side nav selection follows the visible settings section
   useEffect(() => {
     const sectionIds = settingsLevel === 'basic'
-      ? ['decks', 'algorithm', 'generator', 'backup']
-      : ['nli', 'sync'];
+      ? ['algorithm', 'decks', 'generator']
+      : ['nli', 'sync', 'backup'];
 
     let rafId = null;
     const updateActiveFromScroll = () => {
@@ -537,6 +537,157 @@ export const SettingsView = ({
         </div>
       </div>
       <div className="w-full lg:w-3/4 space-y-4 sm:space-y-8">
+      <div id="settings-algorithm" className={`neu-panel p-4 sm:p-8 md:p-12 ${settingsLevel === 'basic' ? (activeTab === 'algorithm' ? 'block' : 'hidden lg:block') : 'hidden'}`}>
+        {/* Strictness Slider (moved from Dashboard into Settings — Finding 5) */}
+        <div className="mb-8 pb-8 border-b border-white/10">
+          <div className="flex items-center justify-between mb-2 gap-2">
+            <div className="flex items-center gap-2">
+              <label htmlFor="neurodeck-strictness-slider" className="text-sm sm:text-lg font-black text-[var(--text-main)] uppercase tracking-widest flex items-center gap-2">
+                <i className="fas fa-sliders-h text-[var(--accent)]"></i>
+                {t.strictness || "Strictness:"}
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowStrictnessInfo(v => !v)}
+                aria-expanded={showStrictnessInfo}
+                aria-label={t.strictnessInfoTitle || "How strictness works"}
+                title={t.strictnessInfoTitle || "How strictness works"}
+                className="w-6 h-6 rounded-full neu-btn text-xs font-black text-[var(--accent)] flex items-center justify-center cursor-pointer"
+              >
+                ?
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              {strictnessAutoAdjusted && (
+                <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[10px] font-bold uppercase tracking-wider">
+                  {t.strictnessAutoAdjusted || "auto-adjusted"}
+                </span>
+              )}
+              <span className="font-mono font-black text-base text-[var(--accent)]">
+                {strictnessPercent}%
+              </span>
+            </div>
+          </div>
+          {showStrictnessInfo && (
+            <p className="text-xs sm:text-sm text-[var(--text-main)] bg-white/5 border border-white/10 rounded-xl p-3 mb-3 leading-relaxed">
+              {t.strictnessInfoText || "Higher strictness requires typed answers closer to the exact wording. Lower strictness accepts shorter or paraphrased answers. Adaptive grading shifts this slider slightly as you study."}
+            </p>
+          )}
+          <input
+            id="neurodeck-strictness-slider"
+            type="range"
+            min="0"
+            max="100"
+            value={strictnessPercent}
+            onChange={(e) => handleStrictnessChange(parseInt(e.target.value))}
+            className="w-full h-2 accent-[var(--accent)] cursor-pointer bg-black/20 rounded-full neu-flat appearance-none"
+          />
+          <div className="flex justify-between text-[10px] font-bold uppercase text-[var(--text-muted)] mt-1">
+            <span>{t.strictnessLenient || "0% (Lenient)"}</span>
+            <span>{t.strictnessStrict || "100% (Strict)"}</span>
+          </div>
+        </div>
+
+        <h2 className="text-lg sm:text-2xl font-black text-[var(--text-main)] mb-4 sm:mb-8 flex items-center uppercase tracking-widest">
+          <ClockIcon className="mr-2 sm:mr-4 text-[var(--accent)] text-lg sm:text-2xl" /> {t.cardDeliveryTitle || "Card Delivery Order"}
+        </h2>
+        <p className="text-[var(--text-muted)] font-medium mb-4 sm:mb-8 leading-relaxed text-xs sm:text-base">
+          {t.cardDeliveryDesc || "Spaced repetition is always active, prioritizing unmastered cards with the lowest scores. Choose how ties are ordered:"}
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+          {[
+            { id: "random", name: t.orderRandom || "Randomised (Recommended)", icon: RandomIcon },
+            { id: "sequential", name: t.orderSequential || "Sequential", icon: SeqIcon },
+            { id: "semantic", name: t.orderSemantic || "Semantic Weakness Target", icon: BrainIcon }
+          ].map(mode => (
+            <label key={mode.id} className={`p-4 sm:p-5 rounded-xl sm:rounded-2xl cursor-pointer flex flex-col items-center justify-center text-center transition-all duration-300 ${cardOrderMode === mode.id ? "neu-pressed text-[var(--accent)]" : "neu-btn text-[var(--text-main)]"}`}>
+              <input type="radio" value={mode.id} checked={cardOrderMode === mode.id} onChange={(e) => onCardOrderChange(e.target.value)} className="hidden" />
+              <div className="opacity-80 text-2xl sm:text-3xl mb-3"><mode.icon /></div>
+              <span className="font-black uppercase tracking-widest text-[10px] sm:text-xs leading-tight">{mode.name}</span>
+            </label>
+          ))}
+        </div>
+
+        <div className="mt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 p-3.5 sm:p-4 neu-pressed rounded-xl">
+          <div className="flex-1">
+            <span className="font-bold text-xs sm:text-sm text-[var(--text-main)] block uppercase tracking-wider">
+              {t.jumpToPriorityCard || "Jump to Priority Question"}
+            </span>
+            <span className="text-[10px] sm:text-xs text-[var(--text-muted)] block mt-0.5">
+              {t.jumpToPriorityCardDesc || "Deterministically jump to the algorithm's next priority card to easily start at the exact same spot across synced devices."}
+            </span>
+          </div>
+          <button 
+            onClick={onJumpToPriorityCard} 
+            className="neu-btn px-3.5 sm:px-5 py-2.5 rounded-xl font-black text-[10px] sm:text-xs uppercase tracking-widest text-[var(--accent)] hover:text-[var(--text-main)] transition-colors flex items-center gap-2 self-stretch sm:self-auto justify-center text-center leading-snug sm:whitespace-nowrap"
+          >
+            <i className="fas fa-crosshairs text-xs sm:text-sm"></i>
+            <span>{t.jumpToPriorityCard || "Jump to Priority Question"}</span>
+          </button>
+        </div>
+
+        <div className="mt-8 border-t border-white/5 pt-8">
+           <h3 className="text-sm sm:text-base font-black text-[var(--text-main)] mb-4 flex items-center uppercase tracking-widest">
+             <i className="fas fa-layer-group mr-2 sm:mr-4 text-[var(--accent)]"></i> {t.servingModeLabel || "Serving Mode"}
+           </h3>
+           <p className="text-[var(--text-muted)] font-medium mb-4 sm:mb-8 leading-relaxed text-xs sm:text-base">
+             {t.servingModeDesc || "Choose how cards are presented to you."}
+           </p>
+           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-6">
+             {[
+               { id: "full", name: t.servingModeFull || "Full (Type answer then choices)", icon: "fa-keyboard" },
+               { id: "mcq", name: t.servingModeMCQ || "Multiple Choice Direct", icon: "fa-list-ul" },
+               { id: "pass", name: t.servingModePass || "Passthrough (Answers revealed)", icon: "fa-eye" }
+             ].map(mode => (
+               <label key={mode.id} className={`p-4 sm:p-5 rounded-xl sm:rounded-2xl cursor-pointer flex flex-col items-center justify-center text-center transition-all duration-300 ${servingMode === mode.id ? "neu-pressed text-[var(--accent)]" : "neu-btn text-[var(--text-main)]"}`}>
+                 <input type="radio" value={mode.id} checked={servingMode === mode.id} onChange={(e) => onServingModeChange(e.target.value)} className="hidden" />
+                 <div className="opacity-80 text-2xl sm:text-3xl mb-3"><i className={`fas ${mode.icon}`}></i></div>
+                 <span className="font-black uppercase tracking-widest text-[10px] sm:text-xs leading-tight">{mode.name}</span>
+               </label>
+             ))}
+           </div>
+        </div>
+
+        <div className="mt-8 border-t border-white/5 pt-8">
+           <h3 className="text-sm sm:text-base font-black text-[var(--text-main)] mb-4 flex items-center uppercase tracking-widest">
+             <i className="fas fa-filter mr-2 sm:mr-4 text-[var(--accent)]"></i> {t.questionTypesLabel || "Question Types"}
+           </h3>
+           <div className="flex flex-col gap-3 sm:gap-4 mb-6">
+              {[
+                { id: "long", name: t.typeLong || "Long Form Questions", icon: "fa-align-left" },
+                { id: "mcc", name: t.typeMcc || "Single Choice (MCC)", icon: "fa-check-circle" },
+                { id: "multi", name: t.typeMulti || "Multiple Choice (Multi-MCC)", icon: "fa-check-square" }
+              ].map(type => (
+                <label key={type.id} className={`p-3 sm:p-4 rounded-xl cursor-pointer flex items-center justify-between text-left transition-all duration-200 ${questionTypeSettings[type.id] ? "neu-pressed text-[var(--accent)]" : "neu-btn text-[var(--text-muted)]"}`}>
+                  <div className="flex items-center">
+                     <i className={`fas ${type.icon} mr-3 sm:mr-4 text-lg ${questionTypeSettings[type.id] ? "text-[var(--accent)]" : "opacity-50"}`}></i>
+                     <span className={`font-bold uppercase tracking-widest text-xs sm:text-sm ${questionTypeSettings[type.id] ? "text-[var(--accent)]" : ""}`}>{type.name}</span>
+                  </div>
+                  <input type="checkbox" checked={!!questionTypeSettings[type.id]} onChange={(e) => setQuestionTypeSettings({ ...questionTypeSettings, [type.id]: e.target.checked })} className="hidden" />
+                  <div className={`w-10 h-5 rounded-full relative transition-colors ${questionTypeSettings[type.id] ? 'bg-[var(--accent)]' : 'bg-black/30'}`}>
+                     <div className={`absolute top-0.5 bottom-0.5 w-4 bg-white rounded-full transition-all ${questionTypeSettings[type.id] ? 'left-5' : 'left-1'}`}></div>
+                  </div>
+                </label>
+              ))}
+           </div>
+
+           <label className={`p-4 sm:p-5 rounded-xl cursor-pointer flex items-center justify-between text-left transition-all duration-200 ${questionTypeSettings.proportional ? "neu-pressed text-[var(--accent)]" : "neu-btn text-[var(--text-muted)]"}`}>
+              <div className="flex-1 mr-4">
+                 <div className={`font-black uppercase tracking-widest text-xs sm:text-sm mb-1 ${questionTypeSettings.proportional ? "text-[var(--text-main)]" : ""}`}>
+                    {t.proportionalLabel || "Proportional Type Distribution"}
+                 </div>
+                 <div className="text-[10px] sm:text-xs font-medium opacity-70">
+                    {t.proportionalDesc || "Dynamically serves questions to perfectly match the ratio of your deck (e.g. 10% long, 90% MCC) based on your lifetime answers."}
+                 </div>
+              </div>
+              <input type="checkbox" checked={!!questionTypeSettings.proportional} onChange={(e) => setQuestionTypeSettings({ ...questionTypeSettings, proportional: e.target.checked })} className="hidden" />
+              <div className={`w-12 h-6 rounded-full relative transition-colors ${questionTypeSettings.proportional ? 'bg-[var(--accent)]' : 'bg-black/30'}`}>
+                 <div className={`absolute top-1 bottom-1 w-4 bg-white rounded-full transition-all ${questionTypeSettings.proportional ? 'left-7' : 'left-1'}`}></div>
+              </div>
+           </label>
+        </div>
+      </div>
+
       <div 
         id="settings-decks"
         className={`neu-panel p-4 sm:p-8 md:p-12 transition-all border-2 ${isDraggingOver ? 'border-[var(--accent)] bg-[var(--accent)] bg-opacity-5' : 'border-transparent'} ${settingsLevel === 'basic' ? (activeTab === 'decks' ? 'block' : 'hidden lg:block') : 'hidden'}`}
@@ -855,453 +1006,37 @@ export const SettingsView = ({
         )}
       </div>
 
-      <div id="settings-algorithm" className={`neu-panel p-4 sm:p-8 md:p-12 ${settingsLevel === 'basic' ? (activeTab === 'algorithm' ? 'block' : 'hidden lg:block') : 'hidden'}`}>
-        {/* Strictness Slider (moved from Dashboard into Settings — Finding 5) */}
-        <div className="mb-8 pb-8 border-b border-white/10">
-          <div className="flex items-center justify-between mb-2 gap-2">
-            <div className="flex items-center gap-2">
-              <label htmlFor="neurodeck-strictness-slider" className="text-sm sm:text-lg font-black text-[var(--text-main)] uppercase tracking-widest flex items-center gap-2">
-                <i className="fas fa-sliders-h text-[var(--accent)]"></i>
-                {t.strictness || "Strictness:"}
-              </label>
-              <button
-                type="button"
-                onClick={() => setShowStrictnessInfo(v => !v)}
-                aria-expanded={showStrictnessInfo}
-                aria-label={t.strictnessInfoTitle || "How strictness works"}
-                title={t.strictnessInfoTitle || "How strictness works"}
-                className="w-6 h-6 rounded-full neu-btn text-xs font-black text-[var(--accent)] flex items-center justify-center cursor-pointer"
-              >
-                ?
-              </button>
-            </div>
-            <div className="flex items-center gap-2">
-              {strictnessAutoAdjusted && (
-                <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[10px] font-bold uppercase tracking-wider">
-                  {t.strictnessAutoAdjusted || "auto-adjusted"}
-                </span>
-              )}
-              <span className="font-mono font-black text-base text-[var(--accent)]">
-                {strictnessPercent}%
-              </span>
-            </div>
+      <div id="settings-generator" className={`neu-panel p-4 sm:p-8 md:p-12 flex flex-col gap-5 ${settingsLevel === 'basic' ? (activeTab === 'generator' ? 'block' : 'hidden lg:flex') : 'hidden'}`}>
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-5">
+          <div className="text-left">
+            <h2 className="text-lg sm:text-2xl font-black text-[var(--text-main)] mb-2 flex items-center justify-start uppercase tracking-widest">
+              <SparklesIcon className="mr-2 sm:mr-4 text-[var(--accent)] text-lg sm:text-2xl" /> {t.llmGeneratorTitle || "AI Deck Generator"}
+            </h2>
+            <ol className="text-xs sm:text-sm font-medium text-[var(--text-muted)] space-y-1.5 list-none pl-0 m-0 max-w-lg">
+              <li>{t.deckGenStep1 || "1. Copy the prompt template below."}</li>
+              <li>{t.deckGenStep2 || "2. Paste it with your study notes into ChatGPT, Claude, or another AI chat tool."}</li>
+              <li>{t.deckGenStep3 || "3. Import the generated JSON file right here:"}</li>
+            </ol>
           </div>
-          {showStrictnessInfo && (
-            <p className="text-xs sm:text-sm text-[var(--text-main)] bg-white/5 border border-white/10 rounded-xl p-3 mb-3 leading-relaxed">
-              {t.strictnessInfoText || "Higher strictness requires typed answers closer to the exact wording. Lower strictness accepts shorter or paraphrased answers. Adaptive grading shifts this slider slightly as you study."}
-            </p>
-          )}
-          <input
-            id="neurodeck-strictness-slider"
-            type="range"
-            min="0"
-            max="100"
-            value={strictnessPercent}
-            onChange={(e) => handleStrictnessChange(parseInt(e.target.value))}
-            className="w-full h-2 accent-[var(--accent)] cursor-pointer bg-black/20 rounded-full neu-flat appearance-none"
-          />
-          <div className="flex justify-between text-[10px] font-bold uppercase text-[var(--text-muted)] mt-1">
-            <span>{t.strictnessLenient || "0% (Lenient)"}</span>
-            <span>{t.strictnessStrict || "100% (Strict)"}</span>
+          <div className="flex flex-col gap-3 w-full sm:w-auto">
+            <button onClick={handleCopyPrompt} className="neu-btn px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl text-[10px] sm:text-xs font-bold uppercase tracking-widest flex items-center justify-center text-[var(--text-main)] text-center sm:whitespace-nowrap">
+              <CopyIcon className="mr-2" /> {t.copyPromptBtn || "Copy Prompt Template"}
+            </button>
+            <button onClick={handleCopyLongPrompt} className="neu-btn px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl text-[10px] sm:text-xs font-bold uppercase tracking-widest flex items-center justify-center text-[color:var(--color-success)] text-center sm:whitespace-nowrap">
+              <CopyIcon className="mr-2" /> {t.copyLongPromptBtn || "Copy Long Prompt"}
+            </button>
           </div>
         </div>
-
-        <h2 className="text-lg sm:text-2xl font-black text-[var(--text-main)] mb-4 sm:mb-8 flex items-center uppercase tracking-widest">
-          <ClockIcon className="mr-2 sm:mr-4 text-[var(--accent)] text-lg sm:text-2xl" /> {t.cardDeliveryTitle || "Card Delivery Order"}
-        </h2>
-        <p className="text-[var(--text-muted)] font-medium mb-4 sm:mb-8 leading-relaxed text-xs sm:text-base">
-          {t.cardDeliveryDesc || "Spaced repetition is always active, prioritizing unmastered cards with the lowest scores. Choose how ties are ordered:"}
-        </p>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-          {[
-            { id: "random", name: t.orderRandom || "Randomised (Recommended)", icon: RandomIcon },
-            { id: "sequential", name: t.orderSequential || "Sequential", icon: SeqIcon },
-            { id: "semantic", name: t.orderSemantic || "Semantic Weakness Target", icon: BrainIcon }
-          ].map(mode => (
-            <label key={mode.id} className={`p-4 sm:p-5 rounded-xl sm:rounded-2xl cursor-pointer flex flex-col items-center justify-center text-center transition-all duration-300 ${cardOrderMode === mode.id ? "neu-pressed text-[var(--accent)]" : "neu-btn text-[var(--text-main)]"}`}>
-              <input type="radio" value={mode.id} checked={cardOrderMode === mode.id} onChange={(e) => onCardOrderChange(e.target.value)} className="hidden" />
-              <div className="opacity-80 text-2xl sm:text-3xl mb-3"><mode.icon /></div>
-              <span className="font-black uppercase tracking-widest text-[10px] sm:text-xs leading-tight">{mode.name}</span>
-            </label>
-          ))}
-        </div>
-
-        <div className="mt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 p-3.5 sm:p-4 neu-pressed rounded-xl">
-          <div className="flex-1">
-            <span className="font-bold text-xs sm:text-sm text-[var(--text-main)] block uppercase tracking-wider">
-              {t.jumpToPriorityCard || "Jump to Priority Question"}
-            </span>
-            <span className="text-[10px] sm:text-xs text-[var(--text-muted)] block mt-0.5">
-              {t.jumpToPriorityCardDesc || "Deterministically jump to the algorithm's next priority card to easily start at the exact same spot across synced devices."}
-            </span>
-          </div>
-          <button 
-            onClick={onJumpToPriorityCard} 
-            className="neu-btn px-3.5 sm:px-5 py-2.5 rounded-xl font-black text-[10px] sm:text-xs uppercase tracking-widest text-[var(--accent)] hover:text-[var(--text-main)] transition-colors flex items-center gap-2 self-stretch sm:self-auto justify-center text-center leading-snug sm:whitespace-nowrap"
+        <div className="pt-4 border-t border-white/10 flex justify-start">
+          <button
+            type="button"
+            onClick={() => fileInputRef.current && fileInputRef.current.click()}
+            className="neu-btn px-5 py-3 rounded-xl text-xs font-black uppercase tracking-widest text-[var(--accent)] flex items-center gap-2 cursor-pointer"
           >
-            <i className="fas fa-crosshairs text-xs sm:text-sm"></i>
-            <span>{t.jumpToPriorityCard || "Jump to Priority Question"}</span>
+            <DownloadIcon />
+            <span>{t.importGeneratedDeckBtn || "Import Deck (JSON / CSV)"}</span>
           </button>
         </div>
-
-        <div className="mt-8 border-t border-white/5 pt-8">
-           <h3 className="text-sm sm:text-base font-black text-[var(--text-main)] mb-4 flex items-center uppercase tracking-widest">
-             <i className="fas fa-layer-group mr-2 sm:mr-4 text-[var(--accent)]"></i> {t.servingModeLabel || "Serving Mode"}
-           </h3>
-           <p className="text-[var(--text-muted)] font-medium mb-4 sm:mb-8 leading-relaxed text-xs sm:text-base">
-             {t.servingModeDesc || "Choose how cards are presented to you."}
-           </p>
-           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-6">
-             {[
-               { id: "full", name: t.servingModeFull || "Full (Type answer then choices)", icon: "fa-keyboard" },
-               { id: "mcq", name: t.servingModeMCQ || "Multiple Choice Direct", icon: "fa-list-ul" },
-               { id: "pass", name: t.servingModePass || "Passthrough (Answers revealed)", icon: "fa-eye" }
-             ].map(mode => (
-               <label key={mode.id} className={`p-4 sm:p-5 rounded-xl sm:rounded-2xl cursor-pointer flex flex-col items-center justify-center text-center transition-all duration-300 ${servingMode === mode.id ? "neu-pressed text-[var(--accent)]" : "neu-btn text-[var(--text-main)]"}`}>
-                 <input type="radio" value={mode.id} checked={servingMode === mode.id} onChange={(e) => onServingModeChange(e.target.value)} className="hidden" />
-                 <div className="opacity-80 text-2xl sm:text-3xl mb-3"><i className={`fas ${mode.icon}`}></i></div>
-                 <span className="font-black uppercase tracking-widest text-[10px] sm:text-xs leading-tight">{mode.name}</span>
-               </label>
-             ))}
-           </div>
-        </div>
-
-        <div className="mt-8 border-t border-white/5 pt-8">
-           <h3 className="text-sm sm:text-base font-black text-[var(--text-main)] mb-4 flex items-center uppercase tracking-widest">
-             <i className="fas fa-filter mr-2 sm:mr-4 text-[var(--accent)]"></i> {t.questionTypesLabel || "Question Types"}
-           </h3>
-           <div className="flex flex-col gap-3 sm:gap-4 mb-6">
-              {[
-                { id: "long", name: t.typeLong || "Long Form Questions", icon: "fa-align-left" },
-                { id: "mcc", name: t.typeMcc || "Single Choice (MCC)", icon: "fa-check-circle" },
-                { id: "multi", name: t.typeMulti || "Multiple Choice (Multi-MCC)", icon: "fa-check-square" }
-              ].map(type => (
-                <label key={type.id} className={`p-3 sm:p-4 rounded-xl cursor-pointer flex items-center justify-between text-left transition-all duration-200 ${questionTypeSettings[type.id] ? "neu-pressed text-[var(--accent)]" : "neu-btn text-[var(--text-muted)]"}`}>
-                  <div className="flex items-center">
-                     <i className={`fas ${type.icon} mr-3 sm:mr-4 text-lg ${questionTypeSettings[type.id] ? "text-[var(--accent)]" : "opacity-50"}`}></i>
-                     <span className={`font-bold uppercase tracking-widest text-xs sm:text-sm ${questionTypeSettings[type.id] ? "text-[var(--accent)]" : ""}`}>{type.name}</span>
-                  </div>
-                  <input type="checkbox" checked={!!questionTypeSettings[type.id]} onChange={(e) => setQuestionTypeSettings({ ...questionTypeSettings, [type.id]: e.target.checked })} className="hidden" />
-                  <div className={`w-10 h-5 rounded-full relative transition-colors ${questionTypeSettings[type.id] ? 'bg-[var(--accent)]' : 'bg-black/30'}`}>
-                     <div className={`absolute top-0.5 bottom-0.5 w-4 bg-white rounded-full transition-all ${questionTypeSettings[type.id] ? 'left-5' : 'left-1'}`}></div>
-                  </div>
-                </label>
-              ))}
-           </div>
-
-           <label className={`p-4 sm:p-5 rounded-xl cursor-pointer flex items-center justify-between text-left transition-all duration-200 ${questionTypeSettings.proportional ? "neu-pressed text-[var(--accent)]" : "neu-btn text-[var(--text-muted)]"}`}>
-              <div className="flex-1 mr-4">
-                 <div className={`font-black uppercase tracking-widest text-xs sm:text-sm mb-1 ${questionTypeSettings.proportional ? "text-[var(--text-main)]" : ""}`}>
-                    {t.proportionalLabel || "Proportional Type Distribution"}
-                 </div>
-                 <div className="text-[10px] sm:text-xs font-medium opacity-70">
-                    {t.proportionalDesc || "Dynamically serves questions to perfectly match the ratio of your deck (e.g. 10% long, 90% MCC) based on your lifetime answers."}
-                 </div>
-              </div>
-              <input type="checkbox" checked={!!questionTypeSettings.proportional} onChange={(e) => setQuestionTypeSettings({ ...questionTypeSettings, proportional: e.target.checked })} className="hidden" />
-              <div className={`w-12 h-6 rounded-full relative transition-colors ${questionTypeSettings.proportional ? 'bg-[var(--accent)]' : 'bg-black/30'}`}>
-                 <div className={`absolute top-1 bottom-1 w-4 bg-white rounded-full transition-all ${questionTypeSettings.proportional ? 'left-7' : 'left-1'}`}></div>
-              </div>
-           </label>
-        </div>
-      </div>
-
-      <div id="settings-backup" className={`neu-panel p-4 sm:p-8 md:p-12 ${settingsLevel === 'basic' ? (activeTab === 'backup' ? 'block' : 'hidden lg:block') : 'hidden'}`}>
-        <h2 className="text-lg sm:text-2xl font-black text-[var(--text-main)] mb-3 sm:mb-6 flex items-center uppercase tracking-widest">
-          <DownloadIcon className="mr-2 sm:mr-4 text-[var(--accent)] text-lg sm:text-2xl" /> {t.dataBackup || "Data Backup"}
-        </h2>
-        <p className="text-[var(--text-muted)] font-medium mb-4 sm:mb-8 leading-relaxed text-xs sm:text-base">
-          {t.dataBackupDesc || "Export your progress or import a backup"}
-        </p>
-        <div className="mb-8">
-          <label className="text-xs font-bold text-[var(--text-muted)] block mb-2 uppercase tracking-widest flex items-center">
-            <UploadIcon className="mr-2" /> {t.exportShareTitle || "Export & Share"}
-          </label>
-          <div className="flex flex-col sm:flex-row gap-2 sm:gap-4 flex-wrap">
-            <button onClick={onExportProgress} className="neu-btn flex-1 min-w-[120px] py-2 sm:py-4 font-black uppercase tracking-wider text-[var(--accent)] flex items-center justify-center text-[10px] sm:text-sm rounded-lg sm:rounded-2xl">
-              {t.exportBackup || "Export JSON (With Progress)"}
-            </button>
-            <button onClick={onExportWithoutProgress} className="neu-btn flex-1 min-w-[120px] py-2 sm:py-4 font-black uppercase tracking-wider text-[var(--accent)] flex items-center justify-center text-[10px] sm:text-sm rounded-lg sm:rounded-2xl">
-              {t.exportBackupClean || "Export JSON (Clean)"}
-            </button>
-            <button onClick={handleAnkiExport} className="neu-btn flex-1 min-w-[120px] py-2 sm:py-4 font-black uppercase tracking-wider text-[var(--text-muted)] flex items-center justify-center text-[10px] sm:text-sm rounded-lg sm:rounded-2xl">
-              {t.exportAnki || "Export Anki (CSV)"}
-            </button>
-            <button onClick={() => handleShare(true, false)} className="neu-btn flex-1 min-w-[120px] py-2 sm:py-4 font-black uppercase tracking-wider text-[color:var(--color-success)] flex items-center justify-center text-[10px] sm:text-sm rounded-lg sm:rounded-2xl">
-              {t.shareProgress || "Share Deck (With Progress)"}
-            </button>
-            <button onClick={() => handleShare(false, false)} className="neu-btn flex-1 min-w-[120px] py-2 sm:py-4 font-black uppercase tracking-wider text-[color:var(--color-success)] flex items-center justify-center text-[10px] sm:text-sm rounded-lg sm:rounded-2xl">
-              {t.shareClean || "Share Deck (Clean)"}
-            </button>
-            <button onClick={() => handleShare(true, true)} className="neu-btn flex-1 min-w-[120px] py-2 sm:py-4 font-black uppercase tracking-wider text-[color:var(--color-success)] flex items-center justify-center text-[10px] sm:text-sm rounded-lg sm:rounded-2xl">
-              {t.shareHierarchyProgress || "Share Hierarchy (With Progress)"}
-            </button>
-            <button onClick={() => handleShare(false, true)} className="neu-btn flex-1 min-w-[120px] py-2 sm:py-4 font-black uppercase tracking-wider text-[color:var(--color-success)] flex items-center justify-center text-[10px] sm:text-sm rounded-lg sm:rounded-2xl">
-              {t.shareHierarchyClean || "Share Hierarchy (Clean)"}
-            </button>
-          </div>
-          {shareQrCodeData && (
-             <div className="mt-6 p-4 neu-pressed rounded-2xl max-w-sm mx-auto lg:mx-0 flex flex-col items-center">
-                <div className="flex justify-between w-full items-center mb-4">
-                  <span className="text-sm font-black uppercase tracking-widest text-[var(--accent)]">{t.shareCodeIs || "Share Code:"} {shareQrCodeData.code}</span>
-                  <button onClick={() => setShareQrCodeData(null)} className="text-[var(--text-muted)] hover:text-white"><i className="fas fa-times"></i></button>
-                </div>
-                <div 
-                   className="bg-white p-3 rounded-xl mb-3 cursor-pointer hover:opacity-80 transition-opacity"
-                   title="Click to copy link"
-                   onClick={() => {
-                       navigator.clipboard.writeText(shareQrCodeData.url).then(() => {
-                           showToast(t.linkCopied || "Link copied to clipboard!");
-                       });
-                   }}
-                >
-                   <QRCodeSVG value={shareQrCodeData.url} size={200} />
-                </div>
-                <span className="text-xs font-bold text-center text-[var(--text-muted)]">{t.scanCodeOrOpenLink || "Scan this code or open the link to import the shared cards."}</span>
-             </div>
-          )}
-        </div>
-
-        <div className="mt-8 pt-8 border-t border-white/5">
-          <label className="text-xs font-bold text-[var(--text-muted)] block mb-2 uppercase tracking-widest flex items-center">
-            <DownloadIcon className="mr-2" /> {t.importLoadTitle || "Import & Load"}
-          </label>
-          <div className="flex flex-col sm:flex-row gap-2 sm:gap-4 flex-wrap mb-4">
-            <button onClick={() => fileInputRef.current.click()} className="neu-btn flex-none sm:flex-1 min-w-[120px] py-3 sm:py-4 font-black uppercase tracking-wider text-[var(--text-muted)] flex items-center justify-center text-xs sm:text-sm rounded-lg sm:rounded-2xl">
-              {t.importFile || "Import File (JSON/CSV)"}
-            </button>
-          </div>
-          <label htmlFor="neurodeck-import-code-input" className="text-[11px] font-bold text-[var(--text-muted)] block mb-1.5 uppercase tracking-wider">
-            {t.enterSyncOrShareCode || "Sync or share code"}
-          </label>
-          <div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
-            <input 
-              id="neurodeck-import-code-input"
-              type="text" 
-              value={importCode} 
-              onChange={e => setImportCode(e.target.value)} 
-              className="neu-pressed flex-1 px-4 py-3 rounded-xl bg-transparent text-[var(--text-main)] font-black outline-none uppercase min-w-[150px]"
-              placeholder={t.syncCodeShortPlaceholder || "Sync or share code"}
-            />
-            <button 
-              onClick={() => { onImportFromCode(importCode); setImportCode(""); }}
-              disabled={!importCode}
-              className="neu-btn flex-1 sm:flex-none px-5 sm:px-8 py-2.5 sm:py-3 rounded-xl font-bold text-xs sm:text-sm uppercase disabled:opacity-50 text-[var(--text-main)] text-center sm:whitespace-nowrap"
-            >
-              {t.importCodeBtn || "Import Code"}
-            </button>
-          </div>
-
-          {/* Recoverable Archived Cards (Finding 7) */}
-          <div className="mt-8 pt-8 border-t border-white/10">
-            <h3 className="text-sm sm:text-base font-black text-[var(--text-main)] mb-3 flex items-center gap-2 uppercase tracking-widest">
-              <i className="fas fa-archive text-[var(--accent)]"></i>
-              <span>{t.archivedCardsTitle || "Archived Cards"} ({archivedCards.length})</span>
-            </h3>
-            {archivedCards.length === 0 ? (
-              <p className="text-xs text-[var(--text-muted)] italic">
-                {t.archivedCardsEmpty || "No archived cards."}
-              </p>
-            ) : (
-              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-                {archivedCards.map(card => (
-                  <div key={card.id} className="neu-pressed p-3 rounded-xl flex items-center justify-between gap-3">
-                    <p className="text-xs font-medium text-[var(--text-main)] line-clamp-2 m-0 flex-1">
-                      {card.question}
-                    </p>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => onRestoreArchivedCard && onRestoreArchivedCard(card.id)}
-                        className="neu-btn px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider text-emerald-400 hover:text-emerald-300 cursor-pointer"
-                      >
-                        {t.restoreAction || "Restore"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onPermanentDeleteArchivedCard && onPermanentDeleteArchivedCard(card.id)}
-                        className="neu-btn px-2.5 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider text-red-400 hover:text-red-300 cursor-pointer"
-                        title={t.deleteForeverAction || "Delete forever"}
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="mt-8 pt-8 border-t border-white/10">
-          <h3 className="text-sm sm:text-lg font-black text-[var(--text-main)] mb-2 sm:mb-4 flex items-center uppercase tracking-widest">
-            <UploadIcon className="mr-2 sm:mr-3 text-[var(--accent)] text-base sm:text-xl" /> {t.rawDeckImport || "Raw Deck Import"}
-          </h3>
-          <p className="text-[var(--text-muted)] font-medium mb-3 sm:mb-4 text-[10px] sm:text-xs">
-            {t.rawDeckImportDesc || "Provide an array of JSON objects containing `question`, `correctAnswer`, and `choices` array."}
-          </p>
-          <textarea
-            className="neu-pressed w-full h-36 sm:h-52 p-3 sm:p-5 font-mono text-[9px] sm:text-xs rounded-xl sm:rounded-2xl border-0 text-[var(--text-main)] outline-none bg-transparent focus-within:ring-2 focus:ring-[var(--accent)] transition-all"
-            value={jsonInput}
-            onChange={(e) => setJsonInput(e.target.value)}
-            placeholder='[ { "question": "Sample Question", "correctAnswer": "Answer A", "choices": ["Answer A", "Answer B"] } ]'
-          />
-          <div className="mt-3 flex justify-end">
-            <button
-              onClick={() => onImport(jsonInput)}
-              disabled={!jsonInput.trim()}
-              className="neu-btn w-full sm:w-auto px-4 sm:px-8 py-2 sm:py-3 font-black uppercase tracking-widest text-[var(--accent)] text-[10px] sm:text-xs rounded-lg sm:rounded-xl disabled:opacity-50"
-            >
-              {t.importResetDeck || "Import & Reset"}
-            </button>
-          </div>
-        </div>
-
-        <div className="mt-8 pt-8 border-t border-white/10">
-          <div className="flex items-center justify-between gap-4 mb-3">
-            <div>
-              <h3 className="text-sm sm:text-lg font-black text-[var(--text-main)] mb-1 flex items-center uppercase tracking-widest">
-                <SaveIcon className="mr-2 sm:mr-3 text-[var(--accent)] text-base sm:text-xl" /> {t.lsManagerTitle || "Local Storage Inspector"}
-              </h3>
-              <p className="text-[var(--text-muted)] font-medium text-[10px] sm:text-xs mb-0">
-                {t.lsManagerDesc || "Selectively view and delete individual stored data items in localStorage."}
-              </p>
-            </div>
-            <button
-              onClick={() => {
-                setShowLsManager(!showLsManager);
-                refreshLsItems();
-              }}
-              className="neu-btn px-3 py-1.5 sm:px-4 sm:py-2 text-[10px] sm:text-xs font-bold uppercase tracking-widest text-[var(--accent)] rounded-lg flex-shrink-0"
-            >
-              {showLsManager ? (t.hide || "Hide") : `${t.show || "View Keys"} (${lsItems.length})`}
-            </button>
-          </div>
-
-          {showLsManager && (
-            <div className="mt-4 space-y-3 animate-fade-in">
-              <div className="flex items-center justify-between gap-2 p-3 neu-flat rounded-xl">
-                <span className="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-[var(--text-muted)]">
-                  {lsItems.length} {t.items || "keys found"} ({selectedLsKeys.size} selected)
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={refreshLsItems}
-                    className="neu-btn px-3 py-1 text-[10px] sm:text-xs font-bold uppercase tracking-widest text-[var(--text-main)] rounded-lg"
-                  >
-                    Refresh
-                  </button>
-                  {selectedLsKeys.size > 0 && (
-                    <button
-                      onClick={handleDeleteSelectedLsKeys}
-                      className="neu-btn px-3 py-1 text-[10px] sm:text-xs font-bold uppercase tracking-widest text-[color:var(--color-danger)] rounded-lg"
-                    >
-                      Delete Selected ({selectedLsKeys.size})
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {lsItems.length > 0 ? (
-                <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-                  {lsItems.map(item => {
-                    const isSelected = selectedLsKeys.has(item.key);
-                    return (
-                      <div key={item.key} className="p-3 neu-pressed rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs">
-                        <div className="flex items-center gap-3 overflow-hidden w-full sm:w-auto flex-1">
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={() => {
-                              const next = new Set(selectedLsKeys);
-                              if (next.has(item.key)) next.delete(item.key);
-                              else next.add(item.key);
-                              setSelectedLsKeys(next);
-                            }}
-                            className="cursor-pointer"
-                          />
-                          <div className="overflow-hidden flex-1">
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono font-bold text-[var(--accent)] truncate text-[11px] sm:text-xs" title={item.key}>{item.key}</span>
-                              <span className="px-2 py-0.5 text-[9px] font-mono rounded bg-white/5 text-[var(--text-muted)] font-bold">{item.formattedSize}</span>
-                            </div>
-                            <p className="font-mono text-[10px] text-[var(--text-muted)] truncate mb-0 mt-0.5 opacity-80" title={item.value}>{item.preview}</p>
-                          </div>
-                        </div>
-                        <button
-                          onClick={() => handleDeleteLsKey(item.key)}
-                          className="neu-btn px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-[color:var(--color-danger)] rounded-lg self-end sm:self-auto"
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className="text-[var(--text-muted)] text-xs text-center py-4 font-mono">No local storage keys found.</p>
-              )}
-            </div>
-          )}
-        </div>
-
-        <input
-            type="file"
-            ref={fileInputRef}
-            multiple
-            onChange={(e) => {
-              const files = Array.from(e.target.files);
-              if (files.length === 0) return;
-              
-              files.forEach(file => {
-                 const reader = new FileReader();
-                 reader.onload = (event) => {
-                    const text = event.target.result;
-                    const filename = file.name.replace(/\.(json|csv|txt)$/i, '');
-                    
-                    if (file.name.toLowerCase().endsWith('.json')) {
-                       try {
-                          const parsed = JSON.parse(text);
-                          if (Array.isArray(parsed)) {
-                             const formattedDeck = parsed.map((q, idx) => {
-                                const correctAnswersArray = q.correctAnswers || (q.correctAnswer ? [q.correctAnswer] : []);
-                                return {
-                                  ...q,
-                                  correctAnswers: correctAnswersArray,
-                                  id: q.id || `custom-${Date.now()}-${idx}-${Math.random().toString(36).substr(2, 5)}`,
-                                  score: 0,
-                                  dueTurn: 0,
-                                  attempts: 0,
-                                  isMastered: false
-                                };
-                             });
-                             handleDirectDropSave({
-                               id: Date.now().toString() + Math.random().toString(),
-                               name: filename,
-                               deck: formattedDeck,
-                               completed: false,
-                               parentId: null
-                             });
-                             showToast(`${t.importedFile || "Imported"} ${filename}`);
-                          } else if (parsed.myDecks) {
-                             onImportProgress(text);
-                          }
-                       } catch (err) {
-                          showToast(`${t.failedToParse || "Failed to parse"} ${filename}`);
-                       }
-                    } else if (file.name.toLowerCase().endsWith('.csv') || file.name.toLowerCase().endsWith('.txt')) {
-                       handleAnkiImport(text, file.name);
-                    } else {
-                       showToast(t.unsupportedFormat || "Unsupported file format");
-                    }
-                 };
-                 reader.readAsText(file);
-              });
-              e.target.value = null;
-            }}
-            accept=".json,.csv,.txt"
-            className="hidden"
-          />
       </div>
 
       <div id="settings-nli" className={`neu-panel p-4 sm:p-8 md:p-12 ${settingsLevel === 'advanced' ? (activeTab === 'nli' || activeTab === 'embedding' ? 'block' : 'hidden lg:block') : 'hidden'}`}>
@@ -1717,41 +1452,6 @@ export const SettingsView = ({
         </details>
       </div>
 
-
-
-      <div id="settings-generator" className={`neu-panel p-4 sm:p-8 md:p-12 flex flex-col gap-5 ${settingsLevel === 'basic' ? (activeTab === 'generator' ? 'block' : 'hidden lg:flex') : 'hidden'}`}>
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-5">
-          <div className="text-left">
-            <h2 className="text-lg sm:text-2xl font-black text-[var(--text-main)] mb-2 flex items-center justify-start uppercase tracking-widest">
-              <SparklesIcon className="mr-2 sm:mr-4 text-[var(--accent)] text-lg sm:text-2xl" /> {t.llmGeneratorTitle || "AI Deck Generator"}
-            </h2>
-            <ol className="text-xs sm:text-sm font-medium text-[var(--text-muted)] space-y-1.5 list-none pl-0 m-0 max-w-lg">
-              <li>{t.deckGenStep1 || "1. Copy the prompt template below."}</li>
-              <li>{t.deckGenStep2 || "2. Paste it with your study notes into ChatGPT, Claude, or another AI chat tool."}</li>
-              <li>{t.deckGenStep3 || "3. Import the generated JSON file right here:"}</li>
-            </ol>
-          </div>
-          <div className="flex flex-col gap-3 w-full sm:w-auto">
-            <button onClick={handleCopyPrompt} className="neu-btn px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl text-[10px] sm:text-xs font-bold uppercase tracking-widest flex items-center justify-center text-[var(--text-main)] text-center sm:whitespace-nowrap">
-              <CopyIcon className="mr-2" /> {t.copyPromptBtn || "Copy Prompt Template"}
-            </button>
-            <button onClick={handleCopyLongPrompt} className="neu-btn px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl text-[10px] sm:text-xs font-bold uppercase tracking-widest flex items-center justify-center text-[color:var(--color-success)] text-center sm:whitespace-nowrap">
-              <CopyIcon className="mr-2" /> {t.copyLongPromptBtn || "Copy Long Prompt"}
-            </button>
-          </div>
-        </div>
-        <div className="pt-4 border-t border-white/10 flex justify-start">
-          <button
-            type="button"
-            onClick={() => fileInputRef.current && fileInputRef.current.click()}
-            className="neu-btn px-5 py-3 rounded-xl text-xs font-black uppercase tracking-widest text-[var(--accent)] flex items-center gap-2 cursor-pointer"
-          >
-            <DownloadIcon />
-            <span>{t.importGeneratedDeckBtn || "Import Deck (JSON / CSV)"}</span>
-          </button>
-        </div>
-      </div>
-
       <div id="settings-sync" className={`neu-panel p-4 sm:p-8 md:p-12 ${settingsLevel === 'advanced' ? (activeTab === 'sync' ? 'block' : 'hidden lg:block') : 'hidden'}`}>
         <h2 className="text-lg sm:text-2xl font-black text-[var(--text-main)] mb-4 sm:mb-8 flex items-center uppercase tracking-widest">
           <UploadIcon className="mr-2 sm:mr-4 text-[var(--accent)] text-lg sm:text-2xl" /> {t.cloudSyncTitle || "P2P Cloud Sync"}
@@ -1838,6 +1538,305 @@ export const SettingsView = ({
           </div>
         </div>
       </div>
+
+      <div id="settings-backup" className={`neu-panel p-4 sm:p-8 md:p-12 ${settingsLevel === 'advanced' ? (activeTab === 'backup' ? 'block' : 'hidden lg:block') : 'hidden'}`}>
+        <h2 className="text-lg sm:text-2xl font-black text-[var(--text-main)] mb-3 sm:mb-6 flex items-center uppercase tracking-widest">
+          <DownloadIcon className="mr-2 sm:mr-4 text-[var(--accent)] text-lg sm:text-2xl" /> {t.dataBackup || "Data Backup"}
+        </h2>
+        <p className="text-[var(--text-muted)] font-medium mb-4 sm:mb-8 leading-relaxed text-xs sm:text-base">
+          {t.dataBackupDesc || "Export your progress or import a backup"}
+        </p>
+        <div className="mb-8">
+          <label className="text-xs font-bold text-[var(--text-muted)] block mb-2 uppercase tracking-widest flex items-center">
+            <UploadIcon className="mr-2" /> {t.exportShareTitle || "Export & Share"}
+          </label>
+          <div className="flex flex-col sm:flex-row gap-2 sm:gap-4 flex-wrap">
+            <button onClick={onExportProgress} className="neu-btn flex-1 min-w-[120px] py-2 sm:py-4 font-black uppercase tracking-wider text-[var(--accent)] flex items-center justify-center text-[10px] sm:text-sm rounded-lg sm:rounded-2xl">
+              {t.exportBackup || "Export JSON (With Progress)"}
+            </button>
+            <button onClick={onExportWithoutProgress} className="neu-btn flex-1 min-w-[120px] py-2 sm:py-4 font-black uppercase tracking-wider text-[var(--accent)] flex items-center justify-center text-[10px] sm:text-sm rounded-lg sm:rounded-2xl">
+              {t.exportBackupClean || "Export JSON (Clean)"}
+            </button>
+            <button onClick={handleAnkiExport} className="neu-btn flex-1 min-w-[120px] py-2 sm:py-4 font-black uppercase tracking-wider text-[var(--text-muted)] flex items-center justify-center text-[10px] sm:text-sm rounded-lg sm:rounded-2xl">
+              {t.exportAnki || "Export Anki (CSV)"}
+            </button>
+            <button onClick={() => handleShare(true, false)} className="neu-btn flex-1 min-w-[120px] py-2 sm:py-4 font-black uppercase tracking-wider text-[color:var(--color-success)] flex items-center justify-center text-[10px] sm:text-sm rounded-lg sm:rounded-2xl">
+              {t.shareProgress || "Share Deck (With Progress)"}
+            </button>
+            <button onClick={() => handleShare(false, false)} className="neu-btn flex-1 min-w-[120px] py-2 sm:py-4 font-black uppercase tracking-wider text-[color:var(--color-success)] flex items-center justify-center text-[10px] sm:text-sm rounded-lg sm:rounded-2xl">
+              {t.shareClean || "Share Deck (Clean)"}
+            </button>
+            <button onClick={() => handleShare(true, true)} className="neu-btn flex-1 min-w-[120px] py-2 sm:py-4 font-black uppercase tracking-wider text-[color:var(--color-success)] flex items-center justify-center text-[10px] sm:text-sm rounded-lg sm:rounded-2xl">
+              {t.shareHierarchyProgress || "Share Hierarchy (With Progress)"}
+            </button>
+            <button onClick={() => handleShare(false, true)} className="neu-btn flex-1 min-w-[120px] py-2 sm:py-4 font-black uppercase tracking-wider text-[color:var(--color-success)] flex items-center justify-center text-[10px] sm:text-sm rounded-lg sm:rounded-2xl">
+              {t.shareHierarchyClean || "Share Hierarchy (Clean)"}
+            </button>
+          </div>
+          {shareQrCodeData && (
+             <div className="mt-6 p-4 neu-pressed rounded-2xl max-w-sm mx-auto lg:mx-0 flex flex-col items-center">
+                <div className="flex justify-between w-full items-center mb-4">
+                  <span className="text-sm font-black uppercase tracking-widest text-[var(--accent)]">{t.shareCodeIs || "Share Code:"} {shareQrCodeData.code}</span>
+                  <button onClick={() => setShareQrCodeData(null)} className="text-[var(--text-muted)] hover:text-white"><i className="fas fa-times"></i></button>
+                </div>
+                <div 
+                   className="bg-white p-3 rounded-xl mb-3 cursor-pointer hover:opacity-80 transition-opacity"
+                   title="Click to copy link"
+                   onClick={() => {
+                       navigator.clipboard.writeText(shareQrCodeData.url).then(() => {
+                           showToast(t.linkCopied || "Link copied to clipboard!");
+                       });
+                   }}
+                >
+                   <QRCodeSVG value={shareQrCodeData.url} size={200} />
+                </div>
+                <span className="text-xs font-bold text-center text-[var(--text-muted)]">{t.scanCodeOrOpenLink || "Scan this code or open the link to import the shared cards."}</span>
+             </div>
+          )}
+        </div>
+
+        <div className="mt-8 pt-8 border-t border-white/5">
+          <label className="text-xs font-bold text-[var(--text-muted)] block mb-2 uppercase tracking-widest flex items-center">
+            <DownloadIcon className="mr-2" /> {t.importLoadTitle || "Import & Load"}
+          </label>
+          <div className="flex flex-col sm:flex-row gap-2 sm:gap-4 flex-wrap mb-4">
+            <button onClick={() => fileInputRef.current.click()} className="neu-btn flex-none sm:flex-1 min-w-[120px] py-3 sm:py-4 font-black uppercase tracking-wider text-[var(--text-muted)] flex items-center justify-center text-xs sm:text-sm rounded-lg sm:rounded-2xl">
+              {t.importFile || "Import File (JSON/CSV)"}
+            </button>
+          </div>
+          <label htmlFor="neurodeck-import-code-input" className="text-[11px] font-bold text-[var(--text-muted)] block mb-1.5 uppercase tracking-wider">
+            {t.enterSyncOrShareCode || "Sync or share code"}
+          </label>
+          <div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
+            <input 
+              id="neurodeck-import-code-input"
+              type="text" 
+              value={importCode} 
+              onChange={e => setImportCode(e.target.value)} 
+              className="neu-pressed flex-1 px-4 py-3 rounded-xl bg-transparent text-[var(--text-main)] font-black outline-none uppercase min-w-[150px]"
+              placeholder={t.syncCodeShortPlaceholder || "Sync or share code"}
+            />
+            <button 
+              onClick={() => { onImportFromCode(importCode); setImportCode(""); }}
+              disabled={!importCode}
+              className="neu-btn flex-1 sm:flex-none px-5 sm:px-8 py-2.5 sm:py-3 rounded-xl font-bold text-xs sm:text-sm uppercase disabled:opacity-50 text-[var(--text-main)] text-center sm:whitespace-nowrap"
+            >
+              {t.importCodeBtn || "Import Code"}
+            </button>
+          </div>
+
+          {/* Recoverable Archived Cards (Finding 7) */}
+          <div className="mt-8 pt-8 border-t border-white/10">
+            <h3 className="text-sm sm:text-base font-black text-[var(--text-main)] mb-3 flex items-center gap-2 uppercase tracking-widest">
+              <i className="fas fa-archive text-[var(--accent)]"></i>
+              <span>{t.archivedCardsTitle || "Archived Cards"} ({archivedCards.length})</span>
+            </h3>
+            {archivedCards.length === 0 ? (
+              <p className="text-xs text-[var(--text-muted)] italic">
+                {t.archivedCardsEmpty || "No archived cards."}
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                {archivedCards.map(card => (
+                  <div key={card.id} className="neu-pressed p-3 rounded-xl flex items-center justify-between gap-3">
+                    <p className="text-xs font-medium text-[var(--text-main)] line-clamp-2 m-0 flex-1">
+                      {card.question}
+                    </p>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onRestoreArchivedCard && onRestoreArchivedCard(card.id)}
+                        className="neu-btn px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                      >
+                        {t.restoreAction || "Restore"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onPermanentDeleteArchivedCard && onPermanentDeleteArchivedCard(card.id)}
+                        className="neu-btn px-2.5 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider text-red-400 hover:text-red-300 cursor-pointer"
+                        title={t.deleteForeverAction || "Delete forever"}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-8 pt-8 border-t border-white/10">
+          <h3 className="text-sm sm:text-lg font-black text-[var(--text-main)] mb-2 sm:mb-4 flex items-center uppercase tracking-widest">
+            <UploadIcon className="mr-2 sm:mr-3 text-[var(--accent)] text-base sm:text-xl" /> {t.rawDeckImport || "Raw Deck Import"}
+          </h3>
+          <p className="text-[var(--text-muted)] font-medium mb-3 sm:mb-4 text-[10px] sm:text-xs">
+            {t.rawDeckImportDesc || "Provide an array of JSON objects containing `question`, `correctAnswer`, and `choices` array."}
+          </p>
+          <textarea
+            className="neu-pressed w-full h-36 sm:h-52 p-3 sm:p-5 font-mono text-[9px] sm:text-xs rounded-xl sm:rounded-2xl border-0 text-[var(--text-main)] outline-none bg-transparent focus-within:ring-2 focus:ring-[var(--accent)] transition-all"
+            value={jsonInput}
+            onChange={(e) => setJsonInput(e.target.value)}
+            placeholder='[ { "question": "Sample Question", "correctAnswer": "Answer A", "choices": ["Answer A", "Answer B"] } ]'
+          />
+          <div className="mt-3 flex justify-end">
+            <button
+              onClick={() => onImport(jsonInput)}
+              disabled={!jsonInput.trim()}
+              className="neu-btn w-full sm:w-auto px-4 sm:px-8 py-2 sm:py-3 font-black uppercase tracking-widest text-[var(--accent)] text-[10px] sm:text-xs rounded-lg sm:rounded-xl disabled:opacity-50"
+            >
+              {t.importResetDeck || "Import & Reset"}
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-8 pt-8 border-t border-white/10">
+          <div className="flex items-center justify-between gap-4 mb-3">
+            <div>
+              <h3 className="text-sm sm:text-lg font-black text-[var(--text-main)] mb-1 flex items-center uppercase tracking-widest">
+                <SaveIcon className="mr-2 sm:mr-3 text-[var(--accent)] text-base sm:text-xl" /> {t.lsManagerTitle || "Local Storage Inspector"}
+              </h3>
+              <p className="text-[var(--text-muted)] font-medium text-[10px] sm:text-xs mb-0">
+                {t.lsManagerDesc || "Selectively view and delete individual stored data items in localStorage."}
+              </p>
+            </div>
+            <button
+              onClick={() => {
+                setShowLsManager(!showLsManager);
+                refreshLsItems();
+              }}
+              className="neu-btn px-3 py-1.5 sm:px-4 sm:py-2 text-[10px] sm:text-xs font-bold uppercase tracking-widest text-[var(--accent)] rounded-lg flex-shrink-0"
+            >
+              {showLsManager ? (t.hide || "Hide") : `${t.show || "View Keys"} (${lsItems.length})`}
+            </button>
+          </div>
+
+          {showLsManager && (
+            <div className="mt-4 space-y-3 animate-fade-in">
+              <div className="flex items-center justify-between gap-2 p-3 neu-flat rounded-xl">
+                <span className="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-[var(--text-muted)]">
+                  {lsItems.length} {t.items || "keys found"} ({selectedLsKeys.size} selected)
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={refreshLsItems}
+                    className="neu-btn px-3 py-1 text-[10px] sm:text-xs font-bold uppercase tracking-widest text-[var(--text-main)] rounded-lg"
+                  >
+                    Refresh
+                  </button>
+                  {selectedLsKeys.size > 0 && (
+                    <button
+                      onClick={handleDeleteSelectedLsKeys}
+                      className="neu-btn px-3 py-1 text-[10px] sm:text-xs font-bold uppercase tracking-widest text-[color:var(--color-danger)] rounded-lg"
+                    >
+                      Delete Selected ({selectedLsKeys.size})
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {lsItems.length > 0 ? (
+                <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                  {lsItems.map(item => {
+                    const isSelected = selectedLsKeys.has(item.key);
+                    return (
+                      <div key={item.key} className="p-3 neu-pressed rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-3 overflow-hidden w-full sm:w-auto flex-1">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => {
+                              const next = new Set(selectedLsKeys);
+                              if (next.has(item.key)) next.delete(item.key);
+                              else next.add(item.key);
+                              setSelectedLsKeys(next);
+                            }}
+                            className="cursor-pointer"
+                          />
+                          <div className="overflow-hidden flex-1">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono font-bold text-[var(--accent)] truncate text-[11px] sm:text-xs" title={item.key}>{item.key}</span>
+                              <span className="px-2 py-0.5 text-[9px] font-mono rounded bg-white/5 text-[var(--text-muted)] font-bold">{item.formattedSize}</span>
+                            </div>
+                            <p className="font-mono text-[10px] text-[var(--text-muted)] truncate mb-0 mt-0.5 opacity-80" title={item.value}>{item.preview}</p>
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => handleDeleteLsKey(item.key)}
+                          className="neu-btn px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-[color:var(--color-danger)] rounded-lg self-end sm:self-auto"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-[var(--text-muted)] text-xs text-center py-4 font-mono">No local storage keys found.</p>
+              )}
+            </div>
+          )}
+        </div>
+
+        <input
+            type="file"
+            ref={fileInputRef}
+            multiple
+            onChange={(e) => {
+              const files = Array.from(e.target.files);
+              if (files.length === 0) return;
+              
+              files.forEach(file => {
+                 const reader = new FileReader();
+                 reader.onload = (event) => {
+                    const text = event.target.result;
+                    const filename = file.name.replace(/\.(json|csv|txt)$/i, '');
+                    
+                    if (file.name.toLowerCase().endsWith('.json')) {
+                       try {
+                          const parsed = JSON.parse(text);
+                          if (Array.isArray(parsed)) {
+                             const formattedDeck = parsed.map((q, idx) => {
+                                const correctAnswersArray = q.correctAnswers || (q.correctAnswer ? [q.correctAnswer] : []);
+                                return {
+                                  ...q,
+                                  correctAnswers: correctAnswersArray,
+                                  id: q.id || `custom-${Date.now()}-${idx}-${Math.random().toString(36).substr(2, 5)}`,
+                                  score: 0,
+                                  dueTurn: 0,
+                                  attempts: 0,
+                                  isMastered: false
+                                };
+                             });
+                             handleDirectDropSave({
+                               id: Date.now().toString() + Math.random().toString(),
+                               name: filename,
+                               deck: formattedDeck,
+                               completed: false,
+                               parentId: null
+                             });
+                             showToast(`${t.importedFile || "Imported"} ${filename}`);
+                          } else if (parsed.myDecks) {
+                             onImportProgress(text);
+                          }
+                       } catch (err) {
+                          showToast(`${t.failedToParse || "Failed to parse"} ${filename}`);
+                       }
+                    } else if (file.name.toLowerCase().endsWith('.csv') || file.name.toLowerCase().endsWith('.txt')) {
+                       handleAnkiImport(text, file.name);
+                    } else {
+                       showToast(t.unsupportedFormat || "Unsupported file format");
+                    }
+                 };
+                 reader.readAsText(file);
+              });
+              e.target.value = null;
+            }}
+            accept=".json,.csv,.txt"
+            className="hidden"
+          />
+      </div>
+
 
     </div>
     </div>
