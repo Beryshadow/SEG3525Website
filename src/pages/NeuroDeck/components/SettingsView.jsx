@@ -436,18 +436,64 @@ export const SettingsView = ({
   const handleShare = async (withProgress, shareHierarchy) => {
      const code = await onShareToCode(withProgress, shareHierarchy);
      if (code) {
-        setShareQrCodeData({ code, url: `${window.location.origin}${window.location.pathname}?share=${code}` });
+        setShareQrCodeData({ code, url: `${window.location.origin}${window.location.pathname}#share=${code}` });
      }
   };
+
+  const scrollLockRef = useRef(0);
 
   const scrollTo = (id) => {
     setActiveTab(id);
     const el = document.getElementById(`settings-${id}`);
     if (el && window.innerWidth >= 1024) {
+      scrollLockRef.current = Date.now() + 650;
       const y = el.getBoundingClientRect().top + window.pageYOffset - 100;
       window.scrollTo({ top: y, behavior: 'smooth' });
     }
   };
+
+  // Scroll-spy on desktop (lg+) so side nav selection follows the visible settings section
+  useEffect(() => {
+    const sectionIds = settingsLevel === 'basic'
+      ? ['decks', 'algorithm', 'generator', 'backup']
+      : ['nli', 'sync'];
+
+    let rafId = null;
+    const updateActiveFromScroll = () => {
+      rafId = null;
+      if (window.innerWidth < 1024) return;
+      if (Date.now() < scrollLockRef.current) return;
+
+      const atBottom = (window.innerHeight + window.scrollY) >= (document.documentElement.scrollHeight - 40);
+      if (atBottom) {
+        setActiveTab(sectionIds[sectionIds.length - 1]);
+        return;
+      }
+
+      let current = sectionIds[0];
+      for (const id of sectionIds) {
+        const el = document.getElementById(`settings-${id}`);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= 180) {
+          current = id;
+        }
+      }
+      setActiveTab(prev => (prev === current ? prev : current));
+    };
+
+    const onScroll = () => {
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(updateActiveFromScroll);
+      }
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [settingsLevel]);
 
   return (
     <div className="flex flex-col lg:flex-row gap-6 sm:gap-8 w-full">
