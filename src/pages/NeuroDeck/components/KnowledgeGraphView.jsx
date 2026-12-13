@@ -476,7 +476,7 @@ export const KnowledgeGraphView = ({ deck, myDecks, cardEmbeddings, t, onGoToCar
           <div className="flex items-center space-x-2 sm:space-x-4 pointer-events-auto">
             <div className="flex flex-col items-end">
                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1">
-                 <span className="hidden sm:inline">Clustering: </span>Top {Math.round((1 - clusterThreshold) * 100)}%
+                 <span className="hidden sm:inline">{t.clusteringLabel || "Clustering:"} </span>Top {Math.round((1 - clusterThreshold) * 100)}%
                </label>
                <input 
                  type="range" 

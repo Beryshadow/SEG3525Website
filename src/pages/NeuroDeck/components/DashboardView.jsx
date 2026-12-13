@@ -216,7 +216,7 @@ export const DashboardView = ({ deck, t, onGoToCard, onUpdateCards, onDeleteCard
                 {dueCards}
               </span>
               <span className="text-[9px] sm:text-xs font-bold text-[var(--text-muted)]">
-                cards
+                {dueCards === 1 ? (t.cardOne || "card") : (t.cards || "cards")}
               </span>
             </div>
           </div>
@@ -263,7 +263,7 @@ export const DashboardView = ({ deck, t, onGoToCard, onUpdateCards, onDeleteCard
           <div className="flex items-center justify-between p-3 neu-flat rounded-xl text-[10px] text-[var(--text-muted)] font-black uppercase tracking-widest">
             <label className="flex items-center gap-2 cursor-pointer select-none">
               <input type="checkbox" checked={selectedIds.size === displayedDeck.length && displayedDeck.length > 0} onChange={toggleSelectAll} className="cursor-pointer" />
-              <span>Select All ({displayedDeck.length})</span>
+              <span>{t.selectAllCardsAria || "Select All"} ({displayedDeck.length})</span>
             </label>
             <div className="flex gap-3">
               <button onClick={() => handleSort('attempts')} className="hover:text-[var(--accent)] flex items-center gap-1 select-none">
@@ -303,7 +303,7 @@ export const DashboardView = ({ deck, t, onGoToCard, onUpdateCards, onDeleteCard
                 <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
                   {q.isMastered ? (
                     <span className="text-purple-500 bg-purple-500/10 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest">
-                      Mastered
+                      {t.mastered || "Mastered"}
                     </span>
                   ) : (
                     <select
@@ -345,7 +345,7 @@ export const DashboardView = ({ deck, t, onGoToCard, onUpdateCards, onDeleteCard
 
           {displayedDeck.length === 0 && (
             <div className="py-8 text-center text-[var(--text-muted)] text-xs font-medium neu-flat rounded-xl">
-              Deck is completely empty. Import some cards!
+              {t.emptyDeckDashMsg || "Deck is completely empty. Import some cards!"}
             </div>
           )}
         </div>
@@ -395,7 +395,7 @@ export const DashboardView = ({ deck, t, onGoToCard, onUpdateCards, onDeleteCard
                     </span>
                   </button>
                 </th>
-                <th className="py-2 px-2 sm:py-5 sm:px-6 font-black text-center w-24 sm:w-32">Actions</th>
+                <th className="py-2 px-2 sm:py-5 sm:px-6 font-black text-center w-24 sm:w-32">{t.actionsCol || "Actions"}</th>
               </tr>
             </thead>
             <tbody>
@@ -421,7 +421,7 @@ export const DashboardView = ({ deck, t, onGoToCard, onUpdateCards, onDeleteCard
                     <div className="flex justify-center items-center">
                       {q.isMastered ? (
                         <span className="text-purple-500 bg-purple-500/10 px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest whitespace-nowrap">
-                           Mastered
+                           {t.mastered || "Mastered"}
                         </span>
                       ) : (
                         <select
@@ -468,7 +468,7 @@ export const DashboardView = ({ deck, t, onGoToCard, onUpdateCards, onDeleteCard
               {displayedDeck.length === 0 && (
                 <tr>
                    <td colSpan="5" className="py-8 text-center text-[var(--text-muted)] font-medium text-xs sm:text-sm">
-                      Deck is completely empty. Import some cards!
+                      {t.emptyDeckDashMsg || "Deck is completely empty. Import some cards!"}
                    </td>
                 </tr>
               )}

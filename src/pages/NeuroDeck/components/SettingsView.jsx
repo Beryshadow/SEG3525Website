@@ -857,16 +857,16 @@ export const SettingsView = ({
             className="w-full h-2 accent-[var(--accent)] cursor-pointer bg-black/20 rounded-full neu-flat appearance-none"
           />
           <div className="flex justify-between text-[10px] font-bold uppercase text-[var(--text-muted)] mt-1">
-            <span>0% (Tolérant / Lenient)</span>
-            <span>100% (Strict)</span>
+            <span>{t.strictnessLenient || "0% (Lenient)"}</span>
+            <span>{t.strictnessStrict || "100% (Strict)"}</span>
           </div>
         </div>
 
         <h2 className="text-lg sm:text-2xl font-black text-[var(--text-main)] mb-4 sm:mb-8 flex items-center uppercase tracking-widest">
-          <ClockIcon className="mr-2 sm:mr-4 text-[var(--accent)] text-lg sm:text-2xl" /> Card Delivery Modifier
+          <ClockIcon className="mr-2 sm:mr-4 text-[var(--accent)] text-lg sm:text-2xl" /> {t.cardDeliveryTitle || "Card Delivery Order"}
         </h2>
         <p className="text-[var(--text-muted)] font-medium mb-4 sm:mb-8 leading-relaxed text-xs sm:text-base">
-          Spaced Repetition algorithm is always enabled, continuously prioritizing unmastered cards with the lowest performance scores. Choose how you want cards delivered when several are due with the same priority:
+          {t.cardDeliveryDesc || "Spaced repetition is always active, prioritizing unmastered cards with the lowest scores. Choose how ties are ordered:"}
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
           {[
@@ -1762,7 +1762,7 @@ export const SettingsView = ({
               <div className="mt-6 flex flex-col items-center p-4 neu-pressed rounded-2xl max-w-xs mx-auto lg:mx-0">
                 {pairingCode && (
                    <div className="mb-4 text-center">
-                     <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)] block mb-1">Pairing Code (Expires in 5m)</span>
+                     <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)] block mb-1">{t.pairingCodeLabel || "Pairing Code (Expires in 5m)"}</span>
                      <span className="font-mono text-3xl font-black tracking-widest text-[var(--accent)]">{pairingCode}</span>
                    </div>
                 )}

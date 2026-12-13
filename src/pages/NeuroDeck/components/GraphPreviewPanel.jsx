@@ -103,7 +103,7 @@ export const GraphPreviewPanel = ({
                setPreviewFocalNode(null);
              }}
              className="w-5 h-5 sm:w-6 sm:h-6 rounded-full neu-btn flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-main)] text-[10px] sm:text-xs font-bold leading-none"
-             title="Close preview"
+             title={t.closePreviewTooltip || "Close preview"}
            >
              ✕
            </button>
@@ -115,7 +115,7 @@ export const GraphPreviewPanel = ({
            onClick={() => cycleCard(-1)}
            disabled={clusterCount <= 1}
            className="neu-btn w-6 h-6 flex items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--text-main)] text-xs disabled:opacity-30 disabled:pointer-events-none"
-           title="Previous card in cluster"
+           title={t.prevClusterCardTooltip || "Previous card in cluster"}
          >
            ◀
          </button>
@@ -126,7 +126,7 @@ export const GraphPreviewPanel = ({
            onClick={() => cycleCard(1)}
            disabled={clusterCount <= 1}
            className="neu-btn w-6 h-6 flex items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--text-main)] text-xs disabled:opacity-30 disabled:pointer-events-none"
-           title="Next card in cluster"
+           title={t.nextClusterCardTooltip || "Next card in cluster"}
          >
            ▶
          </button>

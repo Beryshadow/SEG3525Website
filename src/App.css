@@ -32,17 +32,21 @@
     --bg-main: #182429;
     --accent: #5AAADD;
     --text-main: #BFBDB6;
-    --text-muted: #738290;
+    --text-muted: #8b9aa8;
+    --color-success: #34d399;
+    --color-warning: #fbbf24;
+    --color-danger: #f87171;
+    --color-info: #60a5fa;
+    --border-subtle: rgba(255, 255, 255, 0.08);
     --shadow-d: rgba(0, 0, 0, 0.42);
     --shadow-d-strong: rgba(0, 0, 0, 0.58);
     --shadow-l: rgba(255, 255, 255, 0.045);
-    --neo-ao: rgba(0, 0, 0, 0.55);
-    --neo-ring: rgba(0, 0, 0, 0.36);
-    --neo-bevel-l: rgba(255, 255, 255, 0.09);
-    --neo-bevel-l-soft: rgba(255, 255, 255, 0.028);
-    --neo-bevel-d: rgba(0, 0, 0, 0.38);
-    --neo-spot-border: rgba(255, 255, 255, 0.24);
-    --neo-spot-border-fade: rgba(90, 170, 221, 0.16);
+    --neo-ao: rgba(0, 0, 0, 0.48);
+    --neo-bevel-l: rgba(255, 255, 255, 0.085);
+    --neo-bevel-l-soft: rgba(255, 255, 255, 0.025);
+    --neo-bevel-d: rgba(0, 0, 0, 0.28);
+    --neo-spot-border: rgba(255, 255, 255, 0.22);
+    --neo-spot-border-fade: rgba(90, 170, 221, 0.14);
     --border-d: rgba(0, 0, 0, 0.4);
     --grad-l: rgba(255, 255, 255, 0.035);
     --grad-d: rgba(0, 0, 0, 0.09);
@@ -58,19 +62,23 @@
     --bevel-y: 1px;
 
     --bg-main: #e0e5ec;
-    --accent: #1d6a96;
-    --text-main: #4a5568;
-    --text-muted: #718096;
+    --accent: #1d4ed8;
+    --text-main: #1e293b;
+    --text-muted: #475569;
+    --color-success: #047857;
+    --color-warning: #b45309;
+    --color-danger: #b91c1c;
+    --color-info: #0369a1;
+    --border-subtle: rgba(15, 23, 42, 0.12);
     --shadow-d: rgba(148, 163, 184, 0.42);
     --shadow-d-strong: rgba(100, 116, 139, 0.48);
     --shadow-l: rgba(255, 255, 255, 0.85);
-    --neo-ao: rgba(15, 23, 42, 0.12);
-    --neo-ring: rgba(148, 163, 184, 0.28);
+    --neo-ao: rgba(15, 23, 42, 0.10);
     --neo-bevel-l: rgba(255, 255, 255, 0.92);
     --neo-bevel-l-soft: rgba(255, 255, 255, 0.45);
-    --neo-bevel-d: rgba(148, 163, 184, 0.34);
+    --neo-bevel-d: rgba(148, 163, 184, 0.28);
     --neo-spot-border: rgba(255, 255, 255, 0.95);
-    --neo-spot-border-fade: rgba(29, 106, 150, 0.22);
+    --neo-spot-border-fade: rgba(29, 78, 216, 0.24);
     --border-l: rgba(255, 255, 255, 0.5);
     --border-d: rgba(163, 177, 198, 0.3);
     --grad-l: rgba(255, 255, 255, 0.55);
@@ -100,7 +108,6 @@
     background-clip: padding-box, padding-box, border-box;
     border: 1px solid transparent;
     box-shadow:
-      1px 1px 0 var(--neo-ring),
       1px 2px 3px var(--neo-ao),
       var(--shadow-x) var(--shadow-y) 10px -2px var(--color-shadowD),
       var(--light-x) var(--light-y) 6px var(--color-shadowL),
@@ -129,7 +136,6 @@
     border-radius: 1.5rem;
     background-color: var(--color-bgMain);
     box-shadow:
-      inset 1px 1px 0 var(--neo-ring),
       inset 2px 3px 6px var(--neo-ao),
       inset -1px -1px 0 var(--neo-bevel-l),
       inset -2px -2px 5px var(--color-shadowL);
@@ -169,7 +175,6 @@
     background-clip: padding-box, padding-box, border-box;
     border: 1px solid transparent;
     box-shadow:
-      1px 1px 0 var(--neo-ring),
       1px 2px 3px var(--neo-ao),
       calc(var(--shadow-x) * 0.65) calc(var(--shadow-y) * 0.65) 6px -1px var(--color-shadowD),
       calc(var(--light-x) * 0.6) calc(var(--light-y) * 0.6) 4px var(--color-shadowL),
@@ -188,7 +193,6 @@
     opacity: 0;
     background-color: var(--color-bgMain);
     box-shadow:
-      inset 1px 1px 0 var(--neo-ring),
       inset 2px 2px 5px var(--neo-ao),
       inset -1px -1px 0 var(--neo-bevel-l);
     /* Removed box-shadow transition */
@@ -243,7 +247,6 @@
     background-clip: padding-box, padding-box, border-box;
     border: 1px solid transparent;
     box-shadow:
-      1px 1px 0 var(--neo-ring),
       1px 2px 3px var(--neo-ao),
       var(--shadow-x) var(--shadow-y) 10px -2px var(--color-shadowD),
       var(--light-x) var(--light-y) 6px var(--color-shadowL),
@@ -270,7 +273,6 @@
     background-clip: padding-box, padding-box, border-box;
     border: 1px solid transparent;
     box-shadow:
-      1px 1px 0 var(--neo-ring),
       2px 3px 5px var(--neo-ao),
       calc(var(--shadow-x) * 1.4) calc(var(--shadow-y) * 1.4) 14px -3px var(--color-shadowDStrong),
       calc(var(--light-x) * 1.3) calc(var(--light-y) * 1.3) 8px var(--color-shadowL),
@@ -308,6 +310,38 @@
     outline: 2px solid var(--accent) !important;
     outline-offset: 2px !important;
     box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent) !important;
+  }
+
+  /* Light-mode WCAG AA contrast fixes for NeuroDeck colored text and subtle borders */
+  [data-theme="light"] .neurodeck-route .text-emerald-400,
+  [data-theme="light"] .neurodeck-route .text-emerald-500 {
+    color: #047857 !important;
+  }
+  [data-theme="light"] .neurodeck-route .text-amber-300,
+  [data-theme="light"] .neurodeck-route .text-amber-400,
+  [data-theme="light"] .neurodeck-route .text-amber-500 {
+    color: #b45309 !important;
+  }
+  [data-theme="light"] .neurodeck-route .text-cyan-400 {
+    color: #0e7490 !important;
+  }
+  [data-theme="light"] .neurodeck-route .text-red-400,
+  [data-theme="light"] .neurodeck-route .text-red-500 {
+    color: #b91c1c !important;
+  }
+  [data-theme="light"] .neurodeck-route .text-blue-400 {
+    color: #1d4ed8 !important;
+  }
+  [data-theme="light"] .neurodeck-route .text-purple-400 {
+    color: #6d28d9 !important;
+  }
+  [data-theme="light"] .neurodeck-route .border-white\/5,
+  [data-theme="light"] .neurodeck-route .border-white\/10 {
+    border-color: rgba(15, 23, 42, 0.12) !important;
+  }
+  [data-theme="light"] .neurodeck-route .bg-white\/5,
+  [data-theme="light"] .neurodeck-route .bg-white\/\[0\.03\] {
+    background-color: rgba(15, 23, 42, 0.04) !important;
   }
 
   h1,

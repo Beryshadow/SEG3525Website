@@ -409,7 +409,18 @@ export const TRANSLATIONS = {
     resetCardTooltip: "Réinitialiser le score et le statut maîtrisé",
     archiveCardTooltip: "Archiver cette carte (récupérable)",
     selectAllCardsAria: "Tout sélectionner",
-    selectCardAria: "Sélectionner la carte :"
+    selectCardAria: "Sélectionner la carte :",
+    actionsCol: "Actions",
+    emptyDeckDashMsg: "Le paquet est vide. Importez des cartes !",
+    cardDeliveryTitle: "Ordre de livraison des cartes",
+    cardDeliveryDesc: "La répétition espacée reste toujours active et priorise les cartes non maîtrisées au score le plus bas. Choisissez l'ordre entre cartes de même priorité :",
+    strictnessLenient: "0 % (Tolérant)",
+    strictnessStrict: "100 % (Strict)",
+    pairingCodeLabel: "Code de jumelage (expire dans 5 min)",
+    clusteringLabel: "Regroupement :",
+    closePreviewTooltip: "Fermer l'aperçu",
+    prevClusterCardTooltip: "Carte précédente du groupe",
+    nextClusterCardTooltip: "Carte suivante du groupe"
   },
   EN: {
     appTitle: "NeuroDeck",
@@ -814,7 +825,18 @@ export const TRANSLATIONS = {
     resetCardTooltip: "Reset score and mastered status",
     archiveCardTooltip: "Archive this card (recoverable)",
     selectAllCardsAria: "Select all cards",
-    selectCardAria: "Select card:"
+    selectCardAria: "Select card:",
+    actionsCol: "Actions",
+    emptyDeckDashMsg: "Deck is completely empty. Import some cards!",
+    cardDeliveryTitle: "Card Delivery Order",
+    cardDeliveryDesc: "Spaced repetition is always active, prioritizing unmastered cards with the lowest scores. Choose how ties are ordered:",
+    strictnessLenient: "0% (Lenient)",
+    strictnessStrict: "100% (Strict)",
+    pairingCodeLabel: "Pairing Code (Expires in 5m)",
+    clusteringLabel: "Clustering:",
+    closePreviewTooltip: "Close preview",
+    prevClusterCardTooltip: "Previous card in cluster",
+    nextClusterCardTooltip: "Next card in cluster"
   }
 };
 
