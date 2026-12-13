@@ -133,26 +133,26 @@
   }
 
   .neu-pressed {
-    border-radius: 1.5rem;
+    border-radius: 1rem;
     background-color: var(--color-bgMain);
     box-shadow:
       inset 2px 3px 6px var(--neo-ao),
+      inset 1px 1px 2px var(--color-shadowD),
       inset -1px -1px 0 var(--neo-bevel-l),
       inset -2px -2px 5px var(--color-shadowL);
-    /* Removed box-shadow transition */
-    transition: background-color 0.5s ease, border-color 0.5s ease;
+    transition: background-color 0.25s ease, border-color 0.25s ease;
     will-change: transform;
   }
 
   .neu-btn {
     position: relative;
-    border-radius: 1.25rem;
-    /* Replaced transform transition with translate and scale transitions */
-    transition: translate 0.4s cubic-bezier(0.2, 0.8, 0.2, 1), scale 0.4s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.4s ease, border-color 0.5s ease;
+    border-radius: 0.9rem;
+    transition: translate 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), scale 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.2s ease, border-color 0.25s ease;
     color: var(--color-textMain);
     background: transparent;
     z-index: 1;
     will-change: transform;
+    outline: none;
   }
 
   .neu-btn>* {
@@ -193,28 +193,106 @@
     opacity: 0;
     background-color: var(--color-bgMain);
     box-shadow:
-      inset 2px 2px 5px var(--neo-ao),
+      inset 2px 3px 6px var(--neo-ao),
+      inset 1px 1px 2px var(--color-shadowD),
       inset -1px -1px 0 var(--neo-bevel-l);
-    /* Removed box-shadow transition */
-    transition: opacity 0.25s ease, background-color 0.25s ease;
+    transition: opacity 0.22s ease, background-color 0.22s ease;
   }
 
-  .neu-btn:hover,
+  .neu-btn:hover {
+    color: color-mix(in srgb, var(--color-accent), var(--color-textMain) 55%);
+    translate: 0 1px;
+    scale: 0.99;
+  }
+
+  .neu-btn:hover::before {
+    opacity: 0;
+  }
+
+  .neu-btn:hover::after {
+    opacity: 0.6;
+  }
+
   .neu-btn.active {
-    color: color-mix(in srgb, var(--color-accent), var(--color-bgMain) 30%);
-    /* Moved from transform to independent translate/scale properties */
+    color: var(--color-accent);
     translate: 0 2px;
     scale: 0.98;
   }
 
-  .neu-btn:hover::before,
   .neu-btn.active::before {
     opacity: 0;
   }
 
-  .neu-btn:hover::after,
   .neu-btn.active::after {
     opacity: 1;
+  }
+
+  /* MyPaaS Security-tab style segmented pill tabs (recessed well + raised active pill) */
+  .pill-tabs-container {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    padding: 0.35rem;
+    border-radius: 1rem;
+    background-color: var(--color-bgMain);
+    box-shadow:
+      inset 2px 3px 6px var(--neo-ao),
+      inset 1px 1px 2px var(--color-shadowD),
+      inset -1px -1px 0 var(--neo-bevel-l),
+      inset -2px -2px 5px var(--color-shadowL);
+  }
+
+  .pill-tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.45rem 0.95rem;
+    border-radius: 0.75rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--color-textMuted);
+    background: transparent;
+    border: 1px solid transparent;
+    cursor: pointer;
+    outline: none;
+    transition: color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+  }
+
+  .pill-tab:hover {
+    color: var(--color-textMain);
+  }
+
+  .pill-tab.active {
+    color: var(--color-accent);
+    background-color: var(--color-bgMain);
+    background-image: linear-gradient(var(--grad-angle), var(--color-gradL), var(--color-gradD));
+    box-shadow:
+      1px 2px 3px var(--neo-ao),
+      calc(var(--shadow-x) * 0.65) calc(var(--shadow-y) * 0.65) 6px -1px var(--color-shadowD),
+      calc(var(--light-x) * 0.6) calc(var(--light-y) * 0.6) 4px var(--color-shadowL),
+      inset var(--bevel-x) var(--bevel-y) 0 var(--neo-bevel-l),
+      inset calc(var(--bevel-x) * -1) calc(var(--bevel-y) * -1) 0 var(--neo-bevel-d);
+  }
+
+  /* Crisp MyPaaS-matched radii & surfaces inside NeuroDeck */
+  .neurodeck-route .neu-panel {
+    border-radius: 1.25rem;
+  }
+  .neurodeck-route .neu-card {
+    border-radius: 1.25rem;
+  }
+  .neurodeck-route .neu-flat {
+    border-radius: 1rem;
+  }
+  .neurodeck-route .neu-pressed {
+    border-radius: 0.9rem;
+  }
+  .neurodeck-route .neu-btn {
+    border-radius: 0.85rem;
   }
 
   .neu-card {
@@ -305,11 +383,16 @@
     transition: background-color 0.5s ease, color 0.5s ease;
   }
 
-  /* High-contrast accessible keyboard focus ring (WCAG 2.4.7 / 1.4.11) */
-  .neurodeck-route :is(button, a, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
-    outline: 2px solid var(--accent) !important;
-    outline-offset: 2px !important;
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent) !important;
+  /* Clean tactile focus: no boxy outline on buttons/tabs; keep subtle focus indicator on text inputs only */
+  .neurodeck-route :is(button, .neu-btn, .pill-tab):focus,
+  .neurodeck-route :is(button, .neu-btn, .pill-tab):focus-visible {
+    outline: none !important;
+  }
+  .neurodeck-route :is(input, select, textarea):focus-visible {
+    outline: none !important;
+    box-shadow:
+      inset 2px 3px 6px var(--neo-ao),
+      inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent) !important;
   }
 
   /* Light-mode WCAG AA contrast fixes for NeuroDeck colored text and subtle borders */

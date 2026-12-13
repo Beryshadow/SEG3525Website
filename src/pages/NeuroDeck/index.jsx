@@ -530,8 +530,8 @@ export default function NeuroDeck() {
               <span className={streak > 0 ? "text-[var(--text-main)]" : "text-[var(--text-muted)]"}>{streak}</span>
             </div>
 
-            {/* View navigation tabs — visible labels, active border/indicator, separated from global switches (Section 3) */}
-            <div className="flex items-center gap-1.5" role="navigation" aria-label="NeuroDeck">
+            {/* View navigation tabs — MyPaaS Security-tab style recessed well with raised active pill */}
+            <div className="pill-tabs-container" role="tablist" aria-label="NeuroDeck">
               {[
                 { id: 'study', icon: <BrainIcon />, label: t.navStudyShort || 'Study', title: t.navStudy || 'Study' },
                 { id: 'dashboard', icon: <ActivityIcon />, label: t.navDashboardShort || 'Dashboard', title: t.navDashboard || 'Dashboard' },
@@ -543,20 +543,14 @@ export default function NeuroDeck() {
                   <button
                     key={item.id}
                     type="button"
+                    role="tab"
+                    aria-selected={isActive}
                     onClick={() => setView(item.id)}
-                    aria-current={isActive ? 'page' : undefined}
                     title={item.title}
-                    className={`px-2.5 sm:px-3 py-2 flex items-center gap-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                      isActive
-                        ? 'neu-pressed text-[var(--accent)]'
-                        : 'neu-btn text-[var(--text-main)]'
-                    }`}
+                    className={`pill-tab ${isActive ? 'active' : ''}`}
                   >
                     {item.icon}
                     <span className="hidden md:inline">{item.label}</span>
-                    {isActive && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0" aria-hidden="true" />
-                    )}
                   </button>
                 );
               })}

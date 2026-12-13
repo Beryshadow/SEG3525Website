@@ -453,18 +453,14 @@ export const SettingsView = ({
     <div className="flex flex-col lg:flex-row gap-6 sm:gap-8 w-full">
       <div className="w-full lg:w-1/4">
         <div className="sticky top-24 flex flex-col gap-3">
-          {/* Basic / Advanced Split Toggle (Finding 9) */}
-          <div className="neu-pressed p-1 rounded-2xl flex gap-1" role="tablist" aria-label="Settings mode">
+          {/* Basic / Advanced Split Toggle — MyPaaS segmented pill tabs */}
+          <div className="pill-tabs-container w-full" role="tablist" aria-label="Settings mode">
             <button
               type="button"
               role="tab"
               aria-selected={settingsLevel === 'basic'}
               onClick={() => switchSettingsLevel('basic')}
-              className={`flex-1 py-2 px-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all cursor-pointer ${
-                settingsLevel === 'basic'
-                  ? 'bg-[var(--accent)] text-white shadow-sm'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
-              }`}
+              className={`pill-tab flex-1 uppercase tracking-widest text-xs ${settingsLevel === 'basic' ? 'active' : ''}`}
             >
               {t.settingsBasicTab || "Basic"}
             </button>
@@ -473,21 +469,22 @@ export const SettingsView = ({
               role="tab"
               aria-selected={settingsLevel === 'advanced'}
               onClick={() => switchSettingsLevel('advanced')}
-              className={`flex-1 py-2 px-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all cursor-pointer ${
-                settingsLevel === 'advanced'
-                  ? 'bg-[var(--accent)] text-white shadow-sm'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
-              }`}
+              className={`pill-tab flex-1 uppercase tracking-widest text-xs ${settingsLevel === 'advanced' ? 'active' : ''}`}
             >
               {t.settingsAdvancedTab || "Advanced"}
             </button>
           </div>
 
-          <nav className="flex lg:flex-col gap-3 lg:gap-2 overflow-x-auto lg:overflow-visible p-4 -m-4 scrollbar-hide">
+          <nav className="flex lg:flex-col gap-3 lg:gap-3 overflow-x-auto lg:overflow-visible p-4 -m-4 scrollbar-hide">
             {navItems.map(item => (
-              <button key={item.id} onClick={() => scrollTo(item.id)} className={`neu-btn p-3 lg:p-4 flex-shrink-0 flex items-center gap-2 lg:gap-4 text-sm font-bold text-left rounded-2xl transition-all hover:text-[var(--accent)] ${activeTab === item.id ? 'text-[var(--accent)] neu-pressed' : ''}`}>
-                <div className="w-4 lg:w-5 text-center">{item.icon}</div>
-                <span className="uppercase tracking-widest text-[10px] xl:text-xs leading-tight whitespace-nowrap lg:whitespace-normal text-[var(--text-main)]">{item.label}</span>
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => scrollTo(item.id)}
+                className={`neu-btn p-3.5 lg:p-4 flex-shrink-0 flex items-center gap-3 lg:gap-4 text-sm font-bold nav-item text-left lg:w-full ${activeTab === item.id ? 'active' : ''}`}
+              >
+                <div className="w-4 lg:w-5 text-center shrink-0">{item.icon}</div>
+                <span className="uppercase tracking-widest text-[10px] xl:text-xs leading-tight whitespace-nowrap lg:whitespace-normal">{item.label}</span>
               </button>
             ))}
           </nav>
@@ -530,8 +527,9 @@ export const SettingsView = ({
             </div>
           </div>
           <button
+            type="button"
             onClick={() => setDeckThemeEnabled && setDeckThemeEnabled(!deckThemeEnabled)}
-            className={`neu-btn px-4 py-2 text-xs font-black uppercase tracking-widest rounded-xl transition-all self-end sm:self-auto ${deckThemeEnabled ? 'text-[var(--accent)] neu-pressed' : 'text-[var(--text-muted)]'}`}
+            className={`neu-btn px-4 py-2 text-xs font-black uppercase tracking-widest self-end sm:self-auto ${deckThemeEnabled ? 'active' : 'text-[var(--text-muted)]'}`}
           >
             {deckThemeEnabled ? (t.enabled || "ON") : (t.disabled || "OFF")}
           </button>
@@ -707,7 +705,7 @@ export const SettingsView = ({
                                     setLastSelectedId(d.id);
                                  }
                               }}
-                             className={`deck-row-container p-3 sm:p-5 rounded-xl sm:rounded-2xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-0 transition-all cursor-pointer select-none ${selectedDeckIds.has(d.id) ? 'neu-flat ring-2 ring-[var(--accent)] bg-[var(--accent)]/5' : (loadedDeckId === d.id ? 'neu-flat border-2 border-[var(--accent)] bg-[var(--accent)]/10 shadow-[inset_0_0_20px_rgba(168,85,247,0.15)]' : 'neu-pressed hover:bg-white/5')}`}
+                             className={`deck-row-container p-3 sm:p-5 rounded-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-0 transition-all cursor-pointer select-none ${selectedDeckIds.has(d.id) ? 'neu-pressed text-[var(--accent)]' : (loadedDeckId === d.id ? 'neu-pressed text-[var(--accent)]' : 'neu-btn')}`}
                              style={{ marginLeft: `${level * 1.5}rem` }}
                           >
                               <div className="flex items-center gap-3 w-full sm:flex-1 overflow-hidden">
@@ -932,7 +930,7 @@ export const SettingsView = ({
                 { id: "mcc", name: t.typeMcc || "Single Choice (MCC)", icon: "fa-check-circle" },
                 { id: "multi", name: t.typeMulti || "Multiple Choice (Multi-MCC)", icon: "fa-check-square" }
               ].map(type => (
-                <label key={type.id} className={`p-3 sm:p-4 rounded-xl cursor-pointer flex items-center justify-between text-left transition-all duration-300 ${questionTypeSettings[type.id] ? "neu-pressed border border-[var(--accent)]" : "neu-btn text-[var(--text-muted)]"}`}>
+                <label key={type.id} className={`p-3 sm:p-4 rounded-xl cursor-pointer flex items-center justify-between text-left transition-all duration-200 ${questionTypeSettings[type.id] ? "neu-pressed text-[var(--accent)]" : "neu-btn text-[var(--text-muted)]"}`}>
                   <div className="flex items-center">
                      <i className={`fas ${type.icon} mr-3 sm:mr-4 text-lg ${questionTypeSettings[type.id] ? "text-[var(--accent)]" : "opacity-50"}`}></i>
                      <span className={`font-bold uppercase tracking-widest text-xs sm:text-sm ${questionTypeSettings[type.id] ? "text-[var(--accent)]" : ""}`}>{type.name}</span>
@@ -945,7 +943,7 @@ export const SettingsView = ({
               ))}
            </div>
 
-           <label className={`p-4 sm:p-5 rounded-xl sm:rounded-2xl cursor-pointer flex items-center justify-between text-left transition-all duration-300 ${questionTypeSettings.proportional ? "neu-pressed border-l-4 border-[var(--accent)]" : "neu-btn border-l-4 border-transparent text-[var(--text-muted)]"}`}>
+           <label className={`p-4 sm:p-5 rounded-xl cursor-pointer flex items-center justify-between text-left transition-all duration-200 ${questionTypeSettings.proportional ? "neu-pressed text-[var(--accent)]" : "neu-btn text-[var(--text-muted)]"}`}>
               <div className="flex-1 mr-4">
                  <div className={`font-black uppercase tracking-widest text-xs sm:text-sm mb-1 ${questionTypeSettings.proportional ? "text-[var(--text-main)]" : ""}`}>
                     {t.proportionalLabel || "Proportional Type Distribution"}
