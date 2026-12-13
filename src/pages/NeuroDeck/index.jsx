@@ -78,6 +78,22 @@ export default function NeuroDeck() {
     }
   });
 
+  const [archivedCards, setArchivedCards] = useState(() => {
+    try {
+      const saved = localStorage.getItem('neurodeck-archived-cards');
+      const parsed = saved ? JSON.parse(saved) : null;
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('neurodeck-archived-cards', JSON.stringify(archivedCards));
+    } catch (e) {}
+  }, [archivedCards]);
+
   useEffect(() => {
     localStorage.setItem('neurodeck-my-decks', JSON.stringify(myDecks));
   }, [myDecks]);
@@ -253,11 +269,28 @@ export default function NeuroDeck() {
     toastTimeoutRef.current = setTimeout(() => setToastMessage(""), 4000);
   }, []);
 
+  const {
+    saveDeckToCache, overwriteDeckCache, loadDeckFromCache, deleteDeckFromCache,
+    renameDeck, handleDirectDropSave, handleMoveDeck, handleBatchDeleteDecks,
+    handleBatchMoveDecks, handleUpdateCards,
+    handleDeleteCards, handleRestoreArchivedCard, handlePermanentDeleteArchivedCard,
+    handleToggleDeckCompleted, handleExportProgress,
+    handleExportWithoutProgress, handleImport, handleImportProgress
+  } = useDeckManager({ myDecks, setMyDecks, currentDeck, setCurrentDeck, archivedCards, setArchivedCards, loadedDeckId, setLoadedDeckId, streak, setStreak, showToast, confirm, t });
+
   useEffect(() => {
     const handleKeyDown = (e) => {
-      const isInput = e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA';
+      if (dialogState) return;
+      const isInput = e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !isInput && archivedCards.length > 0) {
+        e.preventDefault();
+        handleRestoreArchivedCard(archivedCards[0].id);
+        return;
+      }
       if (e.key === 'Escape') {
-        if (view === 'study') {
+        if (view === 'study' && focusMode?.active) {
+          setFocusMode(prev => ({ ...prev, active: false }));
+        } else if (view === 'study') {
           navigate('/');
         } else {
           setView('study');
@@ -270,16 +303,22 @@ export default function NeuroDeck() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [navigate, view]);
+  }, [navigate, view, dialogState, focusMode, setFocusMode, archivedCards, handleRestoreArchivedCard]);
 
+  const handleGoToCard = useCallback((idOrIdx) => {
+    const byId = currentDeck.findIndex(c => String(c.id) === String(idOrIdx));
+    const targetIdx = byId !== -1 ? byId : (typeof idOrIdx === 'number' && idOrIdx >= 0 && idOrIdx < currentDeck.length ? idOrIdx : 0);
+    setCurrentIndex(targetIdx);
+    setView("study");
+  }, [currentDeck]);
 
-  const {
-    saveDeckToCache, overwriteDeckCache, loadDeckFromCache, deleteDeckFromCache,
-    renameDeck, handleDirectDropSave, handleMoveDeck, handleBatchDeleteDecks,
-    handleBatchMoveDecks, handleUpdateCards,
-    handleDeleteCards, handleToggleDeckCompleted, handleExportProgress,
-    handleExportWithoutProgress, handleImport, handleImportProgress
-  } = useDeckManager({ myDecks, setMyDecks, currentDeck, setCurrentDeck, loadedDeckId, setLoadedDeckId, streak, setStreak, showToast, confirm, t });
+  const handleStudySearchResults = useCallback((cardIds) => {
+    if (!cardIds || cardIds.length === 0) return;
+    setFocusMode({ active: true, mode: 'ids', cardIds, focalNodeId: null });
+    const firstIdx = currentDeck.findIndex(c => String(c.id) === String(cardIds[0]));
+    if (firstIdx !== -1) setCurrentIndex(firstIdx);
+    setView("study");
+  }, [currentDeck, setFocusMode]);
 
   const {
     computeActiveDeckPool, selectNextCard, updateCardStats, handleManualNavigation, jumpToDeterministicPriorityCard
@@ -418,55 +457,85 @@ export default function NeuroDeck() {
             <span className="uppercase tracking-widest text-sm whitespace-nowrap">NeuroDeck</span>
           </div>
 
-          <div className="flex flex-wrap justify-center items-center gap-2 sm:gap-4">
+          <div className="flex flex-wrap justify-center items-center gap-2 sm:gap-3">
             
-            <div className="hidden lg:flex items-center space-x-2 text-xs px-4 py-2 neu-pressed text-[var(--text-muted)] relative overflow-hidden">
+            {/* Simplified plain-language AI readiness chip (Finding 9) */}
+            <div className="hidden xl:flex items-center space-x-2 text-xs px-3.5 py-2 neu-pressed text-[var(--text-muted)] relative overflow-hidden rounded-full">
               <div className="relative flex items-center space-x-2 z-10 font-bold">
                 <CpuIcon />
-                <span className="truncate max-w-[150px]" title={modelError}>
-                  {modelStatus === "loading" ? `${t.nliEngine || "NLI Engine"} ${progressPercent}%` : modelStatus === "ready" ? `${t.semanticAi || "Semantic AI"} (${backendUsed})` : modelStatus === "error" ? (t.engineError || "Engine Error") : (t.waiting || "Waiting...")}
+                <span className="truncate max-w-[190px]" title={modelError || embeddingError || ''}>
+                  {modelStatus === "loading" || embeddingStatus === "loading"
+                    ? `${t.headerSemanticLoading || "Loading AI"} ${Math.min(progressPercent, embeddingProgress || progressPercent)}%`
+                    : modelStatus === "error" || embeddingStatus === "error"
+                      ? (t.engineError || "Engine Error")
+                      : (t.headerSemanticReady || "Semantic search ready")}
                 </span>
               </div>
-              {modelStatus === "loading" && (
+              {(modelStatus === "loading" || embeddingStatus === "loading") && (
                 <div className="absolute left-0 top-0 bottom-0 bg-[var(--accent)] opacity-20 transition-all" style={{ width: `${progressPercent}%` }}></div>
               )}
             </div>
 
-            <div className="hidden lg:flex items-center space-x-2 text-xs px-4 py-2 neu-pressed text-[var(--text-muted)] relative overflow-hidden">
-              <div className="relative flex items-center space-x-2 z-10 font-bold">
-                <NetworkIcon />
-                <span className="truncate max-w-[150px]" title={embeddingError}>
-                  {embeddingStatus === "loading" ? `${t.embeddingsStatus || "Embeddings"} ${embeddingProgress}%` : embeddingStatus === "ready" ? `${t.embeddingsStatus || "Embeddings"} (${embeddingBackend})` : embeddingStatus === "error" ? (t.modelErrorStatus || "Model Error") : (t.waiting || "Waiting...")}
-                </span>
-              </div>
-              {embeddingStatus === "loading" && (
-                <div className="absolute left-0 top-0 bottom-0 bg-[var(--accent)] opacity-20 transition-all" style={{ width: `${embeddingProgress}%` }}></div>
-              )}
-            </div>
-
-            <div className="hidden sm:flex items-center space-x-2 neu-pressed px-4 py-2 rounded-full text-sm font-black" title={t.streakLabel || "Current Streak"}>
+            <div
+              className="hidden sm:flex items-center space-x-2 neu-pressed px-3.5 py-2 rounded-full text-sm font-black cursor-help"
+              title={t.streakTooltip || "Consecutive first-try correct answers. Passing a card resets the streak to zero."}
+            >
               <FireIcon className={streak > 0 ? "text-orange-500" : "text-[var(--text-muted)]"} />
               <span className={streak > 0 ? "text-[var(--text-main)]" : "text-[var(--text-muted)]"}>{streak}</span>
             </div>
 
-            <button onClick={toggleLang} className="neu-btn w-10 h-10 flex items-center justify-center rounded-full font-black text-xs text-[var(--text-main)] uppercase" title={t.toggleLanguageLabel || "Toggle Language"} aria-label={t.toggleLanguageLabel || "Toggle Language"}>
-              {lang === 'en' ? 'fr' : 'en'}
-            </button>
-            <button onClick={toggleTheme} className="neu-btn w-10 h-10 flex items-center justify-center rounded-full text-[var(--text-main)]">
-              {theme === 'dark' ? <i className="fas fa-sun"></i> : <i className="fas fa-moon"></i>}
-            </button>
-            <button onClick={() => setView("study")} className={`neu-btn w-10 h-10 hidden sm:flex items-center justify-center rounded-full ${view === "study" ? "text-[var(--accent)]" : "text-[var(--text-main)]"}`} title={t.navStudy || "Study"}>
-              <BrainIcon />
-            </button>
-            <button onClick={() => setView("dashboard")} className={`neu-btn w-10 h-10 flex items-center justify-center rounded-full ${view === "dashboard" ? "text-[var(--accent)]" : "text-[var(--text-main)]"}`} title={t.navDashboard || "Dashboard"}>
-              <ActivityIcon />
-            </button>
-            <button onClick={() => setView("graph")} className={`neu-btn w-10 h-10 flex items-center justify-center rounded-full ${view === "graph" ? "text-[var(--accent)]" : "text-[var(--text-main)]"}`} title={t.navGraph || "Knowledge Graph"}>
-              <NetworkIcon />
-            </button>
-            <button onClick={() => setView("settings")} className={`neu-btn w-10 h-10 flex items-center justify-center rounded-full ${view === "settings" ? "text-[var(--accent)]" : "text-[var(--text-main)]"}`} title={t.navSettings || "Settings"}>
-              <SettingsIcon />
-            </button>
+            {/* View navigation tabs — visible labels, active border/indicator, separated from global switches (Section 3) */}
+            <div className="flex items-center gap-1.5" role="navigation" aria-label="NeuroDeck">
+              {[
+                { id: 'study', icon: <BrainIcon />, label: t.navStudyShort || 'Study', title: t.navStudy || 'Study' },
+                { id: 'dashboard', icon: <ActivityIcon />, label: t.navDashboardShort || 'Dashboard', title: t.navDashboard || 'Dashboard' },
+                { id: 'graph', icon: <NetworkIcon />, label: t.navGraphShort || 'Graph', title: t.navGraph || 'Knowledge Graph' },
+                { id: 'settings', icon: <SettingsIcon />, label: t.navSettingsShort || 'Settings', title: t.navSettings || 'Settings' },
+              ].map((item) => {
+                const isActive = view === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setView(item.id)}
+                    aria-current={isActive ? 'page' : undefined}
+                    title={item.title}
+                    className={`neu-btn px-2.5 sm:px-3 py-2 flex items-center gap-1.5 rounded-full text-xs font-bold transition-all ${
+                      isActive
+                        ? 'text-[var(--accent)] ring-2 ring-[var(--accent)]/60 underline underline-offset-4'
+                        : 'text-[var(--text-main)]'
+                    }`}
+                  >
+                    {item.icon}
+                    <span className="hidden md:inline">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <span className="hidden sm:inline-block h-6 w-px bg-white/10 mx-1" aria-hidden="true" />
+
+            {/* Global preference toggles (Language + Theme) */}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleLang}
+                className="neu-btn w-10 h-10 flex items-center justify-center rounded-full font-black text-xs text-[var(--text-main)] uppercase"
+                title={t.toggleLanguageLabel || "Toggle Language"}
+                aria-label={t.toggleLanguageLabel || "Toggle Language"}
+              >
+                {lang === 'en' ? 'fr' : 'en'}
+              </button>
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="neu-btn w-10 h-10 flex items-center justify-center rounded-full text-[var(--text-main)]"
+                title={t.toggleThemeLabel || "Toggle Theme"}
+                aria-label={t.toggleThemeLabel || "Toggle Theme"}
+              >
+                {theme === 'dark' ? <i className="fas fa-sun"></i> : <i className="fas fa-moon"></i>}
+              </button>
+            </div>
 
           </div>
         </div>
@@ -493,6 +562,7 @@ export default function NeuroDeck() {
             servingMode={servingMode}
             t={t}
             showToast={showToast}
+            confirm={confirm}
             currentLangKey={currentLangKey}
             getEmbeddings={getEmbeddings}
             cardEmbeddings={cardEmbeddings}
@@ -505,9 +575,10 @@ export default function NeuroDeck() {
           <DashboardView
             deck={currentDeck}
             t={t}
-            onGoToCard={(idx) => { setCurrentIndex(idx); setView("study"); }}
+            onGoToCard={handleGoToCard}
             onUpdateCards={handleUpdateCards}
             onDeleteCards={handleDeleteCards}
+            onStudySearchResults={handleStudySearchResults}
             cardEmbeddings={cardEmbeddings}
             getEmbeddings={getEmbeddings}
           />
@@ -519,7 +590,7 @@ export default function NeuroDeck() {
             myDecks={myDecks}
             cardEmbeddings={cardEmbeddings}
             t={t}
-            onGoToCard={(idx) => { setCurrentIndex(idx); setView("study"); }}
+            onGoToCard={handleGoToCard}
             embeddingStatus={embeddingStatus}
             embeddingProgress={embeddingProgress}
             lastLogMessage={embeddingLogMessage}
@@ -580,6 +651,9 @@ export default function NeuroDeck() {
             onImportFromCode={handleImportFromCode}
             onJumpToPriorityCard={handleJumpToPriorityCard}
             onClearAICache={handleClearAICache}
+            archivedCards={archivedCards}
+            onRestoreArchivedCard={handleRestoreArchivedCard}
+            onPermanentDeleteArchivedCard={handlePermanentDeleteArchivedCard}
             nliStatus={modelStatus}
             evaluateNLI={model}
             embeddingStatus={embeddingStatus}
@@ -605,17 +679,12 @@ export default function NeuroDeck() {
             </p>
           </div>
 
-          <div className="flex flex-col items-center gap-2">
-            {syncCode ? (
-              <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 text-emerald-500 text-xs font-bold font-mono border border-emerald-500/20 shadow-sm">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+          <div className="flex flex-col items-center gap-1">
+            {syncCode && (
+              <span className="inline-flex items-center gap-2 text-emerald-500 text-xs font-medium font-mono select-none">
+                <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
                 <span>{t.syncActive || "SYNC ACTIVE"}</span>
-                {syncHash && <span className="opacity-90">[{syncHash}]</span>}
-              </span>
-            ) : (
-              <span className="hidden md:inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/10 text-amber-500 text-xs font-bold border border-amber-500/20">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-500 opacity-60"></span>
-                <span>{t.syncOffline || "SYNC LOCAL (OFFLINE)"}</span>
+                {syncHash && <span className="opacity-80">[{syncHash}]</span>}
               </span>
             )}
             <span className="hidden md:inline text-[11px] text-[var(--text-muted)] font-medium">

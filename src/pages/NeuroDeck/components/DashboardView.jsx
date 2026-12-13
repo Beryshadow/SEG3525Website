@@ -2,8 +2,11 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { ActivityIcon, RefreshIcon, TrashIcon } from './Icons';
 import { cosineSimilarity } from '../../../utilities/shared';
 
-export const DashboardView = ({ deck, t, onGoToCard, onUpdateCards, onDeleteCards, cardEmbeddings, getEmbeddings }) => {
-  const averageScore = deck.length > 0 ? (deck.reduce((acc, q) => acc + (q.isMastered ? 10 : q.score), 0) / deck.length).toFixed(1) : 0;
+export const DashboardView = ({ deck, t, onGoToCard, onUpdateCards, onDeleteCards, onStudySearchResults, cardEmbeddings, getEmbeddings }) => {
+  const studiedList = useMemo(() => deck.filter(q => (q.attempts || 0) > 0), [deck]);
+  const averageScore = studiedList.length > 0
+    ? (studiedList.reduce((acc, q) => acc + (q.isMastered ? 10 : (q.score || 0)), 0) / studiedList.length).toFixed(1)
+    : '—';
   
   const [selectedIds, setSelectedIds] = useState(new Set());
   const [deleteConfirmState, setDeleteConfirmState] = useState(false);
@@ -43,14 +46,26 @@ export const DashboardView = ({ deck, t, onGoToCard, onUpdateCards, onDeleteCard
     return () => clearTimeout(handler);
   }, [searchQuery, getEmbeddings]);
 
-  const displayedDeck = useMemo(() => {
+  const { displayedDeck, searchMatches } = useMemo(() => {
     let result = [...deck];
-    if (queryEmbedding && searchQuery.trim()) {
-      result.sort((a, b) => {
-         const simA = cardEmbeddings && cardEmbeddings[a.id] ? cosineSimilarity(cardEmbeddings[a.id], queryEmbedding) : 0;
-         const simB = cardEmbeddings && cardEmbeddings[b.id] ? cosineSimilarity(cardEmbeddings[b.id], queryEmbedding) : 0;
-         return simB - simA;
+    const trimmed = searchQuery.trim().toLowerCase();
+    if (trimmed) {
+      const scored = result.map(card => {
+        const textHit = (card.question || '').toLowerCase().includes(trimmed)
+          || (card.correctAnswer || '').toLowerCase().includes(trimmed)
+          || (Array.isArray(card.correctAnswers) && card.correctAnswers.some(a => String(a).toLowerCase().includes(trimmed)));
+        const sim = queryEmbedding && cardEmbeddings && cardEmbeddings[card.id]
+          ? cosineSimilarity(cardEmbeddings[card.id], queryEmbedding)
+          : 0;
+        const effectiveScore = textHit ? Math.max(sim, 0.95) : sim;
+        return { card, sim: effectiveScore, matched: textHit || sim >= 0.30 };
       });
+      scored.sort((a, b) => b.sim - a.sim);
+      const matches = scored.filter(s => s.matched).map(s => s.card);
+      return {
+        displayedDeck: scored.map(s => s.card),
+        searchMatches: matches.length > 0 ? matches : scored.slice(0, Math.min(5, scored.length)).map(s => s.card)
+      };
     } else if (sortField) {
       result.sort((a, b) => {
          if (sortField === 'attempts') {
@@ -61,7 +76,7 @@ export const DashboardView = ({ deck, t, onGoToCard, onUpdateCards, onDeleteCard
          return 0;
       });
     }
-    return result;
+    return { displayedDeck: result, searchMatches: [] };
   }, [deck, queryEmbedding, cardEmbeddings, searchQuery, sortField, sortDirection]);
 
   const toggleSelectAll = (e) => {
@@ -103,47 +118,10 @@ export const DashboardView = ({ deck, t, onGoToCard, onUpdateCards, onDeleteCard
 
   const totalQuestions = deck.length;
   const totalAttempts = useMemo(() => deck.reduce((acc, q) => acc + (q.attempts || 0), 0), [deck]);
-  const studiedCards = useMemo(() => deck.filter(q => (q.attempts || 0) > 0).length, [deck]);
+  const studiedCards = studiedList.length;
   const masteredCards = useMemo(() => deck.filter(q => q.isMastered || q.score >= 10).length, [deck]);
   const dueCards = useMemo(() => deck.filter(q => !q.isMastered && (q.dueTurn === undefined || q.dueTurn <= 0)).length, [deck]);
   const masteryPercent = totalQuestions > 0 ? Math.round((masteredCards / totalQuestions) * 100) : 0;
-
-  const [leniencyBias, setLeniencyBias] = useState(() => {
-    try {
-      return parseFloat(localStorage.getItem('neurodeck-leniency-bias')) || 0;
-    } catch (e) {
-      return 0;
-    }
-  });
-
-  useEffect(() => {
-    const defaultBias = 0.0625; // Default 75% strictness (1 - 0.75) * 0.25
-    const syncBias = () => {
-      try {
-        const stored = localStorage.getItem('neurodeck-leniency-bias');
-        const val = stored !== null && !isNaN(parseFloat(stored)) ? parseFloat(stored) : defaultBias;
-        setLeniencyBias(val);
-      } catch (e) {
-        setLeniencyBias(defaultBias);
-      }
-    };
-    syncBias();
-    window.addEventListener('storage', syncBias);
-    return () => window.removeEventListener('storage', syncBias);
-  }, []);
-
-  const maxBias = 0.25;
-  const strictnessPercent = Math.max(0, Math.min(100, Math.round((1 - (leniencyBias / maxBias)) * 100)));
-
-  const handleStrictnessChange = (newPercent) => {
-    const clamped = Math.max(0, Math.min(100, newPercent));
-    const newBias = (1 - (clamped / 100)) * maxBias;
-    setLeniencyBias(newBias);
-    try {
-      localStorage.setItem('neurodeck-leniency-bias', newBias.toString());
-      window.dispatchEvent(new Event('storage'));
-    } catch (e) {}
-  };
 
   return (
     <div className="w-full animate-fade-in">
@@ -156,38 +134,13 @@ export const DashboardView = ({ deck, t, onGoToCard, onUpdateCards, onDeleteCard
             {selectedIds.size > 0 && (
               <div className="flex gap-2">
                  <button onClick={handleBatchReset} className="neu-btn px-4 py-2 text-[10px] sm:text-xs font-bold text-orange-500 uppercase tracking-widest rounded-lg transition-colors">
-                   <RefreshIcon className="mr-2" /> Reset
+                   <RefreshIcon className="mr-2" /> {t.resetBtn || "Reset"}
                  </button>
                  <button onClick={handleBatchDelete} className={`neu-btn px-4 py-2 text-[10px] sm:text-xs font-bold uppercase tracking-widest rounded-lg transition-colors ${deleteConfirmState ? 'bg-red-500 text-white' : 'text-red-500'}`}>
-                   <TrashIcon className="mr-2" /> {deleteConfirmState ? "Sure?" : "Delete"}
+                   <TrashIcon className="mr-2" /> {deleteConfirmState ? (t.confirmProceed || "Confirm?") : (t.archiveAction || "Archive")}
                  </button>
               </div>
             )}
-            {/* Interactive Strictness Progress Bar & Slider */}
-            <div 
-              className="neu-pressed flex-1 lg:flex-none px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-lg sm:rounded-2xl flex flex-col justify-center min-w-[190px] sm:min-w-[230px]"
-              title={`Strictness: ${strictnessPercent}% (Click or drag slider to adjust starting strictness)`}
-            >
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[var(--text-muted)] font-black text-[9px] sm:text-xs uppercase tracking-widest flex items-center gap-1.5">
-                  <i className="fas fa-sliders-h text-[var(--accent)] text-[10px]"></i>
-                  {t.strictness || "Strictness:"}
-                </span>
-                <span className="font-mono font-black text-xs text-[var(--accent)]">
-                  {strictnessPercent}%
-                </span>
-              </div>
-              <div className="relative w-full flex items-center">
-                <input 
-                  type="range"
-                  min="0"
-                  max="100"
-                  value={strictnessPercent}
-                  onChange={(e) => handleStrictnessChange(parseInt(e.target.value))}
-                  className="w-full h-2 accent-[var(--accent)] cursor-pointer bg-black/20 rounded-full neu-flat appearance-none focus:outline-none"
-                />
-              </div>
-            </div>
           </div>
         </div>
 
@@ -238,12 +191,14 @@ export const DashboardView = ({ deck, t, onGoToCard, onUpdateCards, onDeleteCard
               </span>
               <i className="fas fa-star text-amber-400 text-xs sm:text-sm"></i>
             </div>
-            <div className="flex items-baseline justify-between mt-1">
+            <div className="flex items-baseline justify-between mt-1 gap-1">
               <span className="font-mono font-black text-lg sm:text-2xl text-amber-400">
-                {averageScore}
+                {averageScore}{studiedCards > 0 ? <span className="text-xs font-bold text-[var(--text-muted)]">/10</span> : ''}
               </span>
-              <span className="text-[9px] sm:text-xs font-bold text-[var(--text-muted)]">
-                /10
+              <span className="text-[9px] sm:text-xs font-bold text-[var(--text-muted)] text-right">
+                {studiedCards > 0
+                  ? (t.averageStudiedDenom || "out of {n} studied").replace('{n}', String(studiedCards))
+                  : (t.averageNoStudied || "none studied")}
               </span>
             </div>
           </div>
@@ -268,18 +223,38 @@ export const DashboardView = ({ deck, t, onGoToCard, onUpdateCards, onDeleteCard
         </div>
 
 
-        <div className="mb-6 relative">
-          <input 
-            type="text" 
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Semantic Search (e.g. 'mitochondria' will find 'cell power')..."
-            className="w-full neu-pressed px-4 sm:px-6 py-3 sm:py-4 rounded-xl text-xs sm:text-sm outline-none font-medium placeholder-[var(--text-muted)] text-[var(--text-main)] focus:ring-2 focus:ring-[var(--accent)] transition-all bg-transparent"
-          />
-          {isSearching && (
-             <div className="absolute right-4 top-1/2 transform -translate-y-1/2">
-                <div className="w-4 h-4 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin"></div>
-             </div>
+        <div className="mb-6 flex flex-col gap-2">
+          <div className="relative">
+            <input 
+              type="text" 
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t.searchPlaceholder || "Semantic search (e.g. 'mitochondria' finds 'cell power')..."}
+              aria-label={t.searchPlaceholder || "Semantic search"}
+              className="w-full neu-pressed px-4 sm:px-6 py-3 sm:py-4 rounded-xl text-xs sm:text-sm outline-none font-medium placeholder-[var(--text-muted)] text-[var(--text-main)] focus:ring-2 focus:ring-[var(--accent)] transition-all bg-transparent"
+            />
+            {isSearching && (
+               <div className="absolute right-4 top-1/2 transform -translate-y-1/2">
+                  <div className="w-4 h-4 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin"></div>
+               </div>
+            )}
+          </div>
+          {searchQuery.trim() && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
+              <span className="font-bold text-[var(--text-muted)]">
+                {(t.searchMatchCount || "{n} matching card(s)").replace('{n}', String(searchMatches.length))}
+              </span>
+              {onStudySearchResults && searchMatches.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onStudySearchResults(searchMatches.map(c => c.id))}
+                  className="neu-btn px-3 py-1.5 rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider text-[var(--accent)] flex items-center gap-1.5 cursor-pointer"
+                >
+                  <i className="fas fa-bullseye"></i>
+                  <span>{t.studySearchResults || "Study matching cards"} ({searchMatches.length})</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
 
@@ -350,14 +325,16 @@ export const DashboardView = ({ deck, t, onGoToCard, onUpdateCards, onDeleteCard
                   <button
                     onClick={(e) => { e.stopPropagation(); onUpdateCards([{ id: q.id, changes: { score: 0, attempts: 0, isMastered: false } }]); }}
                     className="neu-btn p-1.5 text-[var(--text-muted)] hover:text-orange-500 rounded-lg text-xs"
-                    title="Reset Score"
+                    title={t.resetCardTooltip || "Reset score and mastered status"}
+                    aria-label={t.resetCardTooltip || "Reset score and mastered status"}
                   >
                     <RefreshIcon />
                   </button>
                   <button
                     onClick={(e) => { e.stopPropagation(); onDeleteCards([q.id]); }}
                     className="neu-btn p-1.5 text-[var(--text-muted)] hover:text-red-500 rounded-lg text-xs"
-                    title="Delete Card"
+                    title={t.archiveCardTooltip || "Archive this card (recoverable)"}
+                    aria-label={t.archiveCardTooltip || "Archive this card (recoverable)"}
                   >
                     <TrashIcon />
                   </button>
@@ -379,30 +356,44 @@ export const DashboardView = ({ deck, t, onGoToCard, onUpdateCards, onDeleteCard
             <thead>
               <tr className="text-[var(--text-muted)] text-[9px] sm:text-xs uppercase tracking-widest border-b border-white/5">
                  <th className="py-2 px-2 sm:py-5 sm:px-6 w-10 text-center">
-                   <input type="checkbox" checked={selectedIds.size === displayedDeck.length && displayedDeck.length > 0} onChange={toggleSelectAll} className="cursor-pointer" />
+                   <input
+                     type="checkbox"
+                     checked={selectedIds.size === displayedDeck.length && displayedDeck.length > 0}
+                     onChange={toggleSelectAll}
+                     aria-label={t.selectAllCardsAria || "Select all cards"}
+                     className="cursor-pointer"
+                   />
                 </th>
                 <th className="py-2 px-2 sm:py-5 sm:px-6 font-black">{t.questionCol}</th>
-                <th 
-                  className="py-2 px-2 sm:py-5 sm:px-6 font-black text-center w-16 sm:w-24 cursor-pointer hover:text-[var(--accent)] transition-colors select-none"
-                  onClick={() => handleSort('attempts')}
+                <th
+                  className="py-2 px-2 sm:py-5 sm:px-6 font-black text-center w-16 sm:w-24 select-none"
+                  aria-sort={sortField === 'attempts' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
                 >
-                  <div className="flex items-center justify-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('attempts')}
+                    className="inline-flex items-center justify-center gap-1 hover:text-[var(--accent)] transition-colors uppercase tracking-widest font-black cursor-pointer"
+                  >
                     {t.attemptsCol}
-                    <span className="text-[10px] w-3 flex justify-center opacity-70">
+                    <span className="text-[10px] w-3 flex justify-center opacity-70" aria-hidden="true">
                       {sortField === 'attempts' ? (sortDirection === 'asc' ? '▲' : '▼') : '↕'}
                     </span>
-                  </div>
+                  </button>
                 </th>
-                <th 
-                  className="py-2 px-2 sm:py-5 sm:px-6 font-black text-center w-24 sm:w-32 cursor-pointer hover:text-[var(--accent)] transition-colors select-none"
-                  onClick={() => handleSort('score')}
+                <th
+                  className="py-2 px-2 sm:py-5 sm:px-6 font-black text-center w-24 sm:w-32 select-none"
+                  aria-sort={sortField === 'score' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
                 >
-                  <div className="flex items-center justify-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('score')}
+                    className="inline-flex items-center justify-center gap-1 hover:text-[var(--accent)] transition-colors uppercase tracking-widest font-black cursor-pointer"
+                  >
                     {t.scoreCol}
-                    <span className="text-[10px] w-3 flex justify-center opacity-70">
+                    <span className="text-[10px] w-3 flex justify-center opacity-70" aria-hidden="true">
                       {sortField === 'score' ? (sortDirection === 'asc' ? '▲' : '▼') : '↕'}
                     </span>
-                  </div>
+                  </button>
                 </th>
                 <th className="py-2 px-2 sm:py-5 sm:px-6 font-black text-center w-24 sm:w-32">Actions</th>
               </tr>
@@ -412,7 +403,13 @@ export const DashboardView = ({ deck, t, onGoToCard, onUpdateCards, onDeleteCard
                 <tr key={q.id || i} onClick={() => onGoToCard(q.id)} className="border-b border-white/5 last:border-0 hover:bg-white/5 transition-colors cursor-pointer group">
 
                   <td className="py-2 px-2 sm:py-5 sm:px-6 text-center" onClick={e => e.stopPropagation()}>
-                    <input type="checkbox" checked={selectedIds.has(q.id)} onChange={(e) => toggleSelect(q.id, e)} className="cursor-pointer" />
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.has(q.id)}
+                      onChange={(e) => toggleSelect(q.id, e)}
+                      aria-label={`${t.selectCardAria || "Select card:"} ${q.question}`}
+                      className="cursor-pointer"
+                    />
                   </td>
                   <td className="py-2 px-2 sm:py-5 sm:px-6 text-[var(--text-main)] font-medium text-[10px] sm:text-sm leading-relaxed group-hover:text-[var(--accent)] transition-colors">
                     <span className="line-clamp-2">{q.question}</span>
@@ -451,14 +448,16 @@ export const DashboardView = ({ deck, t, onGoToCard, onUpdateCards, onDeleteCard
                         <button 
                            onClick={(e) => { e.stopPropagation(); onUpdateCards([{ id: q.id, changes: { score: 0, attempts: 0, isMastered: false } }]); }}
                            className="text-[var(--text-muted)] hover:text-orange-500 transition-colors p-1"
-                           title="Reset Score"
+                           title={t.resetCardTooltip || "Reset score and mastered status"}
+                           aria-label={t.resetCardTooltip || "Reset score and mastered status"}
                         >
                            <RefreshIcon />
                         </button>
                         <button 
                            onClick={(e) => { e.stopPropagation(); onDeleteCards([q.id]); }}
                            className="text-[var(--text-muted)] hover:text-red-500 transition-colors p-1"
-                           title="Delete Card"
+                           title={t.archiveCardTooltip || "Archive this card (recoverable)"}
+                           aria-label={t.archiveCardTooltip || "Archive this card (recoverable)"}
                         >
                            <TrashIcon />
                         </button>

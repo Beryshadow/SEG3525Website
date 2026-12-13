@@ -501,6 +501,18 @@ export const KnowledgeGraphView = ({ deck, myDecks, cardEmbeddings, t, onGoToCar
           </div>
         </div>
 
+        {/* One-line purpose statement & plain-language legend (Finding 1) */}
+        <div className="mb-3 px-3 py-2 rounded-xl bg-white/[0.03] border border-white/5 text-[11px] sm:text-xs text-[var(--text-muted)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 z-10 relative">
+          <p className="m-0 font-medium text-[var(--text-main)]/90">
+            {t.graphPurposeLine || "Each dot is one card. Dots close together have similar meanings. Click a dot to study its group."}
+          </p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] sm:text-[11px] text-[var(--text-muted)] shrink-0">
+            <span>{t.graphLegendThreshold || "Threshold: groups cards above a similarity cutoff."}</span>
+            <span>•</span>
+            <span>{t.graphLegendTopN || "Top N: selects the N closest cards."}</span>
+          </div>
+        </div>
+
         <div ref={wrapperRef} className="relative flex-1 rounded-xl overflow-hidden cursor-crosshair">
           {deck && deck.some((q, idx) => cardEmbeddings[getCardId(q, idx)] === undefined) && (() => {
             const embeddedCount = deck.filter((q, idx) => cardEmbeddings[getCardId(q, idx)] !== undefined).length;

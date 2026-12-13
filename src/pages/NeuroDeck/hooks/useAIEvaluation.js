@@ -102,6 +102,21 @@ export const normalizeText = (text) => {
   return cleaned.replace(/\s+/g, ' ').trim();
 };
 
+/**
+ * Strip leading generic category nouns (FR & EN) so concise core-entity
+ * answers like "pacifique" match "L'océan Pacifique" or "everest" matches
+ * "Le mont Everest" without requiring boilerplate category prefixes.
+ */
+export const stripLeadingCategoryWord = (text) => {
+  const norm = normalizeText(text);
+  if (!norm) return '';
+  const stripped = norm.replace(
+    /^(?:ocean|mer|fleuve|riviere|lac|mont|montagne|ile|iles|pays|ville|capitale|planete|etoile|element|atome|molecule|cellule|organite|organe|os|muscle|nerf|hormone|enzyme|proteine|vitamine|acide|loi|theoreme|principe|regle|effet|phenomene|guerre|bataille|traite|revolution|empire|royaume|republique|continent|desert|foret|sea|river|lake|mount|mountain|island|islands|country|city|capital|planet|star|atom|molecule|cell|organelle|organ|bone|hormone|protein|vitamin|acid|law|theorem|principle|rule|effect|phenomenon|war|battle|treaty|empire|kingdom|republic|continent|desert|forest)\s+(?:de\s+la\s+|de\s+l\s+|du\s+|des\s+|de\s+|d\s+|of\s+the\s+|of\s+)?/i,
+    ''
+  ).trim();
+  return stripped.length >= 3 ? stripped : norm;
+};
+
 export const getTokenOverlap = (strA, strB) => {
   const normA = normalizeText(strA);
   const normB = normalizeText(strB);
@@ -241,6 +256,9 @@ export const updateLeniencyBiasOnOverride = (aiScoreRatio = 0.4) => {
 
   try {
     localStorage.setItem('neurodeck-leniency-bias', boundedBias.toString());
+    if (boundedBias !== currentBias) {
+      localStorage.setItem('neurodeck-strictness-auto-adjusted', 'true');
+    }
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('storage'));
     }
@@ -261,6 +279,9 @@ export const updateLeniencyBiasOnNormalPass = () => {
 
   try {
     localStorage.setItem('neurodeck-leniency-bias', finalBias.toString());
+    if (finalBias !== currentBias) {
+      localStorage.setItem('neurodeck-strictness-auto-adjusted', 'true');
+    }
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('storage'));
     }
@@ -277,6 +298,9 @@ export const updateLeniencyBiasOnFail = () => {
 
   try {
     localStorage.setItem('neurodeck-leniency-bias', finalBias.toString());
+    if (finalBias !== currentBias) {
+      localStorage.setItem('neurodeck-strictness-auto-adjusted', 'true');
+    }
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('storage'));
     }
@@ -293,6 +317,9 @@ export const updateLeniencyBiasOnTooGenerous = () => {
 
   try {
     localStorage.setItem('neurodeck-leniency-bias', finalBias.toString());
+    if (finalBias !== currentBias) {
+      localStorage.setItem('neurodeck-strictness-auto-adjusted', 'true');
+    }
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('storage'));
     }
@@ -371,11 +398,17 @@ export const evaluateInputCore = async (userInput, question, correctAnswersArray
   const isSameStance = inputStance && truthStance && inputStance === truthStance;
   const detectedLang = detectLanguageFRorEN(question?.question || userInput) || currentLangKey || 'EN';
 
-  // Exact or Normalized Match (e.g. "fork" vs "Fork()", or matching articles)
+  // Exact, Normalized, or Core-Entity Match (e.g. "fork" vs "Fork()", or "pacifique" vs "L'océan Pacifique")
+  const coreInput = stripLeadingCategoryWord(userInput);
   const isNormalizedExactMatch = safeCorrectAnswers.some(ans => {
     const cleanAns = ans.trim().toLowerCase();
     const normAns = normalizeText(ans);
-    return cleanInput === cleanAns || (normalizedInput && normalizedInput === normAns);
+    const coreAns = stripLeadingCategoryWord(ans);
+    return (
+      cleanInput === cleanAns ||
+      (normalizedInput && normalizedInput === normAns) ||
+      (coreInput && coreAns && coreInput === coreAns)
+    );
   });
   
   if (isNormalizedExactMatch) {

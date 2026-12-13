@@ -10,7 +10,7 @@ import { SuccessPhase } from './study/SuccessPhase';
 
 export const StudyView = ({
   question, currentIndex, totalCards, model, modelStatus, modelError, progressPercent, onComplete,
-  onNavigate, t, showToast, currentLangKey, getEmbeddings, cardEmbeddings, focusMode, setFocusMode, servingMode
+  onNavigate, t, showToast, confirm, currentLangKey, getEmbeddings, cardEmbeddings, focusMode, setFocusMode, servingMode
 }) => {
   const [phase, setPhase] = useState("input");
   const [userInput, setUserInput] = useState("");
@@ -27,6 +27,7 @@ export const StudyView = ({
   const [skippedToMCQ, setSkippedToMCQ] = useState(false); 
   const [wasRightClicked, setWasRightClicked] = useState(false);
   const [wasGenerousClicked, setWasGenerousClicked] = useState(false);
+  const [preGenerousScore, setPreGenerousScore] = useState(null);
 
   const [selectedChoices, setSelectedChoices] = useState(new Set());
   const [shakingChoices, setShakingChoices] = useState(new Set());
@@ -158,10 +159,30 @@ export const StudyView = ({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [phase, shuffledChoices, isSingleAnswer, clickedWrongChoices, handleSingleChoiceClick, toggleChoice]);
 
-  const handleSkip = () => {
+  const handleSkip = async () => {
+    const alreadyConfirmed = typeof localStorage !== 'undefined' && localStorage.getItem('neurodeck-skip-confirmed') === 'true';
+    if (!alreadyConfirmed && confirm) {
+      const ok = await confirm({
+        title: t.skipConfirmTitle || "Mark card as mastered?",
+        message: t.skipConfirmMessage || "\"Skip (+1)\" marks this card as mastered (10/10) and pushes it far back in the review queue (and resets your streak to 0). Mark it mastered?",
+        buttons: [
+          { label: t.skipConfirmProceed || "Yes, mark mastered", value: true, primary: true },
+          { label: t.cancel || "Cancel", value: false, secondary: true }
+        ]
+      });
+      if (!ok) return;
+      try { localStorage.setItem('neurodeck-skip-confirmed', 'true'); } catch (e) {}
+    }
     const newScore = calculateNewScore("skip");
     onComplete(question.id, newScore, true, true);
   };
+
+  const handleSwitchToMCQ = useCallback(() => {
+    setSkippedToMCQ(true);
+    setUserInput("");
+    setFeedback(null);
+    setPhase("mcq");
+  }, []);
 
   const { evaluateInput } = useAIEvaluation({ model, getEmbeddings, cardEmbeddings, t, currentLangKey });
 
@@ -239,7 +260,22 @@ export const StudyView = ({
     }
   };
 
-  const handleOverrideAI = useCallback(() => {
+  const handleOverrideAI = useCallback(async () => {
+    const alreadyConfirmed = typeof localStorage !== 'undefined' && localStorage.getItem('neurodeck-override-confirmed') === 'true';
+    if (!alreadyConfirmed && confirm) {
+      const fromScore = phase === "success" ? calculatedScore : Math.round(tempSimScore);
+      const ok = await confirm({
+        title: t.confirmOverrideRightTitle || "Confirm score override",
+        message: (t.confirmOverrideRightMessage || "Your score for this card will change from {from}/10 to 10/10 and the AI will become slightly more lenient. Continue?").replace('{from}', String(fromScore)),
+        buttons: [
+          { label: t.confirmProceed || "Confirm", value: true, primary: true },
+          { label: t.cancel || "Cancel", value: false, secondary: true }
+        ]
+      });
+      if (!ok) return;
+      try { localStorage.setItem('neurodeck-override-confirmed', 'true'); } catch (e) {}
+    }
+
     // Smooth EMA Gradient Descent step (alpha = 0.25) to prevent pingponging
     const aiScoreRatio = tempSimScore > 0 ? (tempSimScore / 10.0) : 0.4;
     updateLeniencyBiasOnOverride(aiScoreRatio);
@@ -253,16 +289,42 @@ export const StudyView = ({
     if (showToast) {
       showToast(t?.overrideTune || t?.leniencyTuned || "Wait, my typed answer was right! (Tune AI)");
     }
-  }, [tempSimScore, showToast, t]);
+  }, [tempSimScore, calculatedScore, phase, confirm, showToast, t]);
 
-  const handleTooGenerous = useCallback(() => {
+  const handleTooGenerous = useCallback(async () => {
+    const alreadyConfirmed = typeof localStorage !== 'undefined' && localStorage.getItem('neurodeck-override-confirmed') === 'true';
+    if (!alreadyConfirmed && confirm) {
+      const ok = await confirm({
+        title: t.confirmTooGenerousTitle || "Confirm score downgrade",
+        message: (t.confirmTooGenerousMessage || "Your score for this card will change from {from}/10 to 3/10 and AI strictness will increase. Continue?").replace('{from}', String(calculatedScore)),
+        buttons: [
+          { label: t.confirmProceed || "Confirm", value: true, danger: true },
+          { label: t.cancel || "Cancel", value: false, secondary: true }
+        ]
+      });
+      if (!ok) return;
+      try { localStorage.setItem('neurodeck-override-confirmed', 'true'); } catch (e) {}
+    }
+
+    setPreGenerousScore(calculatedScore);
     updateLeniencyBiasOnTooGenerous();
     setWasGenerousClicked(true);
     setCalculatedScore(3);
     if (showToast) {
       showToast(t?.tooGenerousToast || "AI strictness increased. Score adjusted to 3/10");
     }
-  }, [showToast, t]);
+  }, [calculatedScore, confirm, showToast, t]);
+
+  const handleUndoTooGenerous = useCallback(() => {
+    if (preGenerousScore !== null) {
+      setCalculatedScore(preGenerousScore);
+    }
+    setWasGenerousClicked(false);
+    setPreGenerousScore(null);
+    if (showToast) {
+      showToast(t?.overrideUndoneToast || "Adjustment undone — previous score restored.");
+    }
+  }, [preGenerousScore, showToast, t]);
 
 
 
@@ -351,13 +413,14 @@ export const StudyView = ({
           {phase !== "success" && !isLongQuestion && (
             <div className="flex items-center gap-1.5 sm:gap-2 self-end sm:self-start">
               <button 
-                onClick={() => { setSkippedToMCQ(true); setPhase("mcq"); }} 
+                onClick={handleSwitchToMCQ} 
                 className="neu-btn px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[10px] sm:text-sm font-bold uppercase tracking-widest text-[var(--text-muted)] sm:whitespace-nowrap transition-colors hover:text-[var(--accent)]"
               >
                 {t.showChoicesDirect || "Choices"}
               </button>
               <button 
                 onClick={handleSkip} 
+                title={t.skipTooltip || "Marks this card as mastered (10/10, +1 score) and pushes it to the back of the queue. Resets streak to 0."}
                 className="neu-btn px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[10px] sm:text-sm font-bold uppercase tracking-widest text-[var(--accent)] sm:whitespace-nowrap transition-colors hover:text-[var(--text-main)]"
               >
                 {t.skipKnowIt || "Skip (+1)"}
@@ -383,6 +446,7 @@ export const StudyView = ({
             handleNext={handleNext}
             nextBtnRef={nextBtnRef}
             evalMethod={evalMethod}
+            wrongClicks={wrongClicks}
             question={question}
             userInput={userInput}
             hasUserInput={!!(userInput && userInput.trim())}
@@ -390,6 +454,7 @@ export const StudyView = ({
             handleIWasRight={handleOverrideAI}
             wasRightClicked={wasRightClicked}
             handleTooGenerous={handleTooGenerous}
+            handleUndoTooGenerous={handleUndoTooGenerous}
             wasGenerousClicked={wasGenerousClicked}
             debugData={debugData}
             t={t}
@@ -432,7 +497,8 @@ export const StudyView = ({
             progressPercent={progressPercent}
             hintText={hintText}
             handleShowHint={handleShowHint}
-            setPhase={setPhase}
+            onSwitchToMCQ={handleSwitchToMCQ}
+            onNextCard={() => onNavigate(1)}
             handleOverrideAI={handleOverrideAI}
             question={question}
             debugData={debugData}

@@ -303,6 +303,13 @@
     transition: background-color 0.5s ease, color 0.5s ease;
   }
 
+  /* High-contrast accessible keyboard focus ring (WCAG 2.4.7 / 1.4.11) */
+  .neurodeck-route :is(button, a, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
+    outline: 2px solid var(--accent) !important;
+    outline-offset: 2px !important;
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent) !important;
+  }
+
   h1,
   h2,
   h3,

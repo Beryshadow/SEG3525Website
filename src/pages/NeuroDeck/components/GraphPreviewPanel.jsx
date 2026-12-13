@@ -86,10 +86,10 @@ export const GraphPreviewPanel = ({
     <div className="absolute bottom-2 left-2 right-2 sm:bottom-4 sm:left-auto sm:right-4 sm:w-96 neu-panel p-3 sm:p-4 z-30 flex flex-col pointer-events-auto animate-fade-in shadow-xl rounded-xl sm:rounded-2xl max-h-[75vh] overflow-y-auto">
       <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-2">
          <div className="flex items-center gap-1.5 min-w-0">
-           <span className="text-[10px] font-black uppercase tracking-widest text-[var(--accent)] shrink-0">{t.focusPreview || "Focus Preview"}</span>
+           <span className="text-[10px] font-black uppercase tracking-widest text-[var(--text-muted)] shrink-0 select-none">{t.focusPreview || "Focus Preview"}</span>
            {previewFocalNode.subgroup && (
-             <span className="px-1.5 py-0.5 text-[9px] font-bold rounded-md truncate max-w-[120px] bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/20">
-               {previewFocalNode.subgroup}
+             <span className="text-[10px] font-medium truncate max-w-[140px] text-[var(--text-muted)] select-none">
+               • {previewFocalNode.subgroup}
              </span>
            )}
          </div>

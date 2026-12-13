@@ -26,7 +26,10 @@ export const StudyHeader = ({
         </button>
 
         <div className="flex items-center gap-1.5 sm:gap-3 flex-wrap justify-center">
-          <span className="font-mono text-xs sm:text-sm text-[var(--text-main)] font-extrabold">
+          <span
+            className="font-mono text-xs sm:text-sm text-[var(--text-main)] font-extrabold cursor-help underline decoration-dotted decoration-[var(--text-muted)]/50 underline-offset-4"
+            title={t.counterTooltip || "Position shifts after each answer because spaced repetition reorders the queue."}
+          >
             {currentIndex + 1}/{totalCards}
           </span>
 
@@ -56,6 +59,7 @@ export const StudyHeader = ({
         <button 
           onClick={() => onNavigate(1)} 
           className="hover:text-[var(--accent)] transition-colors flex items-center py-1 px-1.5 sm:px-2 rounded-lg neu-btn"
+          title={t.nextCardTooltip || "Move to the next card without changing its score or mastery."}
         >
           <span>{t.nextCard || "Next"}</span> 
           <i className="fas fa-chevron-right ml-1 sm:ml-2"></i>
@@ -64,26 +68,29 @@ export const StudyHeader = ({
 
       {/* Focus Mode Banner */}
       {focusMode?.active && (
-        <div className="w-full flex items-center justify-between neu-pressed px-3 py-1.5 sm:py-2 text-[9px] sm:text-xs font-bold uppercase tracking-wider text-[var(--accent)] rounded-xl">
-          <div className="flex items-center text-left">
-            <i className="fas fa-bullseye mr-2 animate-pulse text-xs sm:text-base"></i> 
-            <span>
+        <div className="w-full flex items-center justify-between gap-2 neu-pressed px-3 py-2 text-[10px] sm:text-xs font-bold uppercase tracking-wider text-[var(--accent)] rounded-xl border border-red-500/30 bg-red-500/5">
+          <div className="flex items-center text-left min-w-0">
+            <i className="fas fa-bullseye mr-2 animate-pulse text-xs sm:text-base shrink-0"></i> 
+            <span className="truncate">
               {t.focusModeActive || "Focus Mode"} (
-              {focusMode.mode === 'topN' 
-                ? `${t.topNMode || "Top N"}: ${focusMode.topN}` 
-                : (focusMode.threshold > 1.0 
-                    ? (t.onlyThisCard || 'Single Card') 
-                    : (focusMode.threshold <= -1.0 
-                        ? (t.allCards || 'All Cards') 
-                        : `${t.thresholdMode || 'Threshold'}: ${focusMode.threshold.toFixed(2)}`))}
+              {focusMode.mode === 'ids'
+                ? `${t.focusModeSearchLabel || "Search"}: ${focusMode.cardIds?.length || 0}`
+                : focusMode.mode === 'topN' 
+                  ? `${t.topNMode || "Top N"}: ${focusMode.topN}` 
+                  : (focusMode.threshold > 1.0 
+                      ? (t.onlyThisCard || 'Single Card') 
+                      : (focusMode.threshold <= -1.0 
+                          ? (t.allCards || 'All Cards') 
+                          : `${t.thresholdMode || 'Threshold'}: ${focusMode.threshold.toFixed(2)}`))}
               )
             </span>
           </div>
           <button 
             onClick={() => setFocusMode({ ...focusMode, active: false })}
-            className="text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors ml-2 whitespace-nowrap"
+            className="bg-red-600 hover:bg-red-500 text-white font-black px-3 py-1.5 rounded-lg transition-colors ml-2 whitespace-nowrap shadow-sm text-[10px] sm:text-xs tracking-wider cursor-pointer"
           >
-            {t.clearBtn || "CLEAR"}
+            <i className="fas fa-times-circle mr-1.5"></i>
+            {t.exitFocusMode || "Exit focus mode"}
           </button>
         </div>
       )}

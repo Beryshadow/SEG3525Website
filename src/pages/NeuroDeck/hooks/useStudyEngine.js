@@ -4,7 +4,18 @@ import { cosineSimilarity } from '../../../utilities/shared';
 // --- PURE HELPER FUNCTIONS ---
 
 export const applyFocusModeFilter = (deck, focusMode, cardEmbeddings) => {
-  if (!focusMode || !focusMode.active || !focusMode.focalNodeId || !cardEmbeddings || !cardEmbeddings[focusMode.focalNodeId]) {
+  if (!focusMode || !focusMode.active) {
+    return deck;
+  }
+
+  // Search-result focus mode: explicit list of matching card IDs
+  if (focusMode.mode === 'ids' && Array.isArray(focusMode.cardIds) && focusMode.cardIds.length > 0) {
+    const idSet = new Set(focusMode.cardIds.map(String));
+    const filtered = deck.filter(q => idSet.has(String(q.id)));
+    return filtered.length > 0 ? filtered : deck;
+  }
+
+  if (!focusMode.focalNodeId || !cardEmbeddings || !cardEmbeddings[focusMode.focalNodeId]) {
     return deck;
   }
   
@@ -347,7 +358,7 @@ export function useStudyEngine({
 
     if (skipped) {
       setStreak(0);
-      if (showToast) showToast(t?.skippedCard || "Card Skipped. Review Later.");
+      if (showToast) showToast(t?.skippedCard || "Card marked as mastered (10/10) and moved to the back of the queue.");
     } else if (firstTry) {
       setStreak(s => s + 1);
     } else {

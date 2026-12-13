@@ -16,6 +16,7 @@ export const SettingsView = ({
   onDeleteDeckFromCache, onToggleDeckCompleted, onRenameDeck, onDirectDropSave,
   onMoveDeck, onBatchDeleteDecks, onBatchMoveDecks, syncCode, syncHash, pairingCode, isGeneratingCode, setSyncCode, onGenerateSyncCode, onConnectSyncCode, onDisconnectSyncCode, onClearCloudData,
   onExportWithoutProgress, onShareToCode, onImportFromCode, t, showToast, servingMode, onServingModeChange, onJumpToPriorityCard, onClearAICache,
+  archivedCards = [], onRestoreArchivedCard, onPermanentDeleteArchivedCard,
   nliStatus, evaluateNLI, embeddingStatus, getEmbeddings
 }) => {
 
@@ -24,7 +25,51 @@ export const SettingsView = ({
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [inputSyncCode, setInputSyncCode] = useState(syncCode || "");
   const [importCode, setImportCode] = useState("");
+  const [settingsLevel, setSettingsLevel] = useState('basic');
   const [activeTab, setActiveTab] = useState('decks');
+  const [showStrictnessInfo, setShowStrictnessInfo] = useState(false);
+  const [leniencyBias, setLeniencyBias] = useState(() => {
+    try {
+      const stored = localStorage.getItem('neurodeck-leniency-bias');
+      return stored !== null && !isNaN(parseFloat(stored)) ? parseFloat(stored) : 0.0625;
+    } catch (e) {
+      return 0.0625;
+    }
+  });
+  const [strictnessAutoAdjusted, setStrictnessAutoAdjusted] = useState(() => {
+    try {
+      return localStorage.getItem('neurodeck-strictness-auto-adjusted') === 'true';
+    } catch (e) {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    const syncBias = () => {
+      try {
+        const stored = localStorage.getItem('neurodeck-leniency-bias');
+        const val = stored !== null && !isNaN(parseFloat(stored)) ? parseFloat(stored) : 0.0625;
+        setLeniencyBias(val);
+        setStrictnessAutoAdjusted(localStorage.getItem('neurodeck-strictness-auto-adjusted') === 'true');
+      } catch (e) {}
+    };
+    window.addEventListener('storage', syncBias);
+    return () => window.removeEventListener('storage', syncBias);
+  }, []);
+
+  const maxBias = 0.25;
+  const strictnessPercent = Math.max(0, Math.min(100, Math.round((1 - (leniencyBias / maxBias)) * 100)));
+  const handleStrictnessChange = (newPercent) => {
+    const clamped = Math.max(0, Math.min(100, newPercent));
+    const newBias = (1 - (clamped / 100)) * maxBias;
+    setLeniencyBias(newBias);
+    setStrictnessAutoAdjusted(false);
+    try {
+      localStorage.setItem('neurodeck-leniency-bias', newBias.toString());
+      localStorage.removeItem('neurodeck-strictness-auto-adjusted');
+      window.dispatchEvent(new Event('storage'));
+    } catch (e) {}
+  };
   const [shareQrCodeData, setShareQrCodeData] = useState(null);
   const [selectedDeckIds, setSelectedDeckIds] = useState(new Set());
   const [lastSelectedId, setLastSelectedId] = useState(null);
@@ -371,14 +416,22 @@ export const SettingsView = ({
      document.body.removeChild(link);
   };
 
-  const navItems = [
+  const basicNavItems = [
     { id: 'decks', icon: <SaveIcon />, label: t.deckManagementTitle || t.myDecksTitle || "Deck Management" },
-    { id: 'algorithm', icon: <ClockIcon />, label: t.algorithmTab || "Algorithm Selection" },
-    { id: 'backup', icon: <DownloadIcon />, label: t.dataBackup || "Data Management" },
-    { id: 'nli', icon: <CpuIcon />, label: t.aiModelTitle || "AI Models" },
+    { id: 'algorithm', icon: <ClockIcon />, label: t.algorithmTab || "Study & Strictness" },
     { id: 'generator', icon: <SparklesIcon />, label: t.llmGeneratorTitle || "AI Generator" },
+    { id: 'backup', icon: <DownloadIcon />, label: t.dataBackup || "Data & Archive" }
+  ];
+  const advancedNavItems = [
+    { id: 'nli', icon: <CpuIcon />, label: t.aiModelTitle || "AI Models" },
     { id: 'sync', icon: <UploadIcon />, label: t.cloudSyncTitle || "Cloud Sync" }
   ];
+  const navItems = settingsLevel === 'basic' ? basicNavItems : advancedNavItems;
+
+  const switchSettingsLevel = (level) => {
+    setSettingsLevel(level);
+    setActiveTab(level === 'basic' ? 'decks' : 'nli');
+  };
 
   const handleShare = async (withProgress, shareHierarchy) => {
      const code = await onShareToCode(withProgress, shareHierarchy);
@@ -399,19 +452,51 @@ export const SettingsView = ({
   return (
     <div className="flex flex-col lg:flex-row gap-6 sm:gap-8 w-full">
       <div className="w-full lg:w-1/4">
-        <nav className="sticky top-24 flex lg:flex-col gap-3 lg:gap-2 overflow-x-auto lg:overflow-visible p-4 -m-4 scrollbar-hide">
-          {navItems.map(item => (
-            <button key={item.id} onClick={() => scrollTo(item.id)} className={`neu-btn p-3 lg:p-4 flex-shrink-0 flex items-center gap-2 lg:gap-4 text-sm font-bold text-left rounded-2xl transition-all hover:text-[var(--accent)] ${activeTab === item.id ? 'text-[var(--accent)] neu-pressed' : ''}`}>
-              <div className="w-4 lg:w-5 text-center">{item.icon}</div>
-              <span className="uppercase tracking-widest text-[10px] xl:text-xs leading-tight whitespace-nowrap lg:whitespace-normal text-[var(--text-main)]">{item.label}</span>
+        <div className="sticky top-24 flex flex-col gap-3">
+          {/* Basic / Advanced Split Toggle (Finding 9) */}
+          <div className="neu-pressed p-1 rounded-2xl flex gap-1" role="tablist" aria-label="Settings mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={settingsLevel === 'basic'}
+              onClick={() => switchSettingsLevel('basic')}
+              className={`flex-1 py-2 px-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all cursor-pointer ${
+                settingsLevel === 'basic'
+                  ? 'bg-[var(--accent)] text-white shadow-sm'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+              }`}
+            >
+              {t.settingsBasicTab || "Basic"}
             </button>
-          ))}
-        </nav>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={settingsLevel === 'advanced'}
+              onClick={() => switchSettingsLevel('advanced')}
+              className={`flex-1 py-2 px-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all cursor-pointer ${
+                settingsLevel === 'advanced'
+                  ? 'bg-[var(--accent)] text-white shadow-sm'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+              }`}
+            >
+              {t.settingsAdvancedTab || "Advanced"}
+            </button>
+          </div>
+
+          <nav className="flex lg:flex-col gap-3 lg:gap-2 overflow-x-auto lg:overflow-visible p-4 -m-4 scrollbar-hide">
+            {navItems.map(item => (
+              <button key={item.id} onClick={() => scrollTo(item.id)} className={`neu-btn p-3 lg:p-4 flex-shrink-0 flex items-center gap-2 lg:gap-4 text-sm font-bold text-left rounded-2xl transition-all hover:text-[var(--accent)] ${activeTab === item.id ? 'text-[var(--accent)] neu-pressed' : ''}`}>
+                <div className="w-4 lg:w-5 text-center">{item.icon}</div>
+                <span className="uppercase tracking-widest text-[10px] xl:text-xs leading-tight whitespace-nowrap lg:whitespace-normal text-[var(--text-main)]">{item.label}</span>
+              </button>
+            ))}
+          </nav>
+        </div>
       </div>
       <div className="w-full lg:w-3/4 space-y-4 sm:space-y-8">
       <div 
         id="settings-decks"
-        className={`neu-panel p-4 sm:p-8 md:p-12 transition-all border-2 ${isDraggingOver ? 'border-[var(--accent)] bg-[var(--accent)] bg-opacity-5' : 'border-transparent'} ${activeTab === 'decks' ? 'block' : 'hidden lg:block'}`}
+        className={`neu-panel p-4 sm:p-8 md:p-12 transition-all border-2 ${isDraggingOver ? 'border-[var(--accent)] bg-[var(--accent)] bg-opacity-5' : 'border-transparent'} ${settingsLevel === 'basic' ? (activeTab === 'decks' ? 'block' : 'hidden lg:block') : 'hidden'}`}
         onDragOver={(e) => { e.preventDefault(); setIsDraggingOver(true); }}
         onDragLeave={(e) => { e.preventDefault(); setIsDraggingOver(false); }}
         onDrop={handleDrop}
@@ -726,7 +811,57 @@ export const SettingsView = ({
         )}
       </div>
 
-      <div id="settings-algorithm" className={`neu-panel p-4 sm:p-8 md:p-12 ${activeTab === 'algorithm' ? 'block' : 'hidden lg:block'}`}>
+      <div id="settings-algorithm" className={`neu-panel p-4 sm:p-8 md:p-12 ${settingsLevel === 'basic' ? (activeTab === 'algorithm' ? 'block' : 'hidden lg:block') : 'hidden'}`}>
+        {/* Strictness Slider (moved from Dashboard into Settings — Finding 5) */}
+        <div className="mb-8 pb-8 border-b border-white/10">
+          <div className="flex items-center justify-between mb-2 gap-2">
+            <div className="flex items-center gap-2">
+              <label htmlFor="neurodeck-strictness-slider" className="text-sm sm:text-lg font-black text-[var(--text-main)] uppercase tracking-widest flex items-center gap-2">
+                <i className="fas fa-sliders-h text-[var(--accent)]"></i>
+                {t.strictness || "Strictness:"}
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowStrictnessInfo(v => !v)}
+                aria-expanded={showStrictnessInfo}
+                aria-label={t.strictnessInfoTitle || "How strictness works"}
+                title={t.strictnessInfoTitle || "How strictness works"}
+                className="w-6 h-6 rounded-full neu-btn text-xs font-black text-[var(--accent)] flex items-center justify-center cursor-pointer"
+              >
+                ?
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              {strictnessAutoAdjusted && (
+                <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[10px] font-bold uppercase tracking-wider">
+                  {t.strictnessAutoAdjusted || "auto-adjusted"}
+                </span>
+              )}
+              <span className="font-mono font-black text-base text-[var(--accent)]">
+                {strictnessPercent}%
+              </span>
+            </div>
+          </div>
+          {showStrictnessInfo && (
+            <p className="text-xs sm:text-sm text-[var(--text-main)] bg-white/5 border border-white/10 rounded-xl p-3 mb-3 leading-relaxed">
+              {t.strictnessInfoText || "Higher strictness requires typed answers closer to the exact wording. Lower strictness accepts shorter or paraphrased answers. Adaptive grading shifts this slider slightly as you study."}
+            </p>
+          )}
+          <input
+            id="neurodeck-strictness-slider"
+            type="range"
+            min="0"
+            max="100"
+            value={strictnessPercent}
+            onChange={(e) => handleStrictnessChange(parseInt(e.target.value))}
+            className="w-full h-2 accent-[var(--accent)] cursor-pointer bg-black/20 rounded-full neu-flat appearance-none"
+          />
+          <div className="flex justify-between text-[10px] font-bold uppercase text-[var(--text-muted)] mt-1">
+            <span>0% (Tolérant / Lenient)</span>
+            <span>100% (Strict)</span>
+          </div>
+        </div>
+
         <h2 className="text-lg sm:text-2xl font-black text-[var(--text-main)] mb-4 sm:mb-8 flex items-center uppercase tracking-widest">
           <ClockIcon className="mr-2 sm:mr-4 text-[var(--accent)] text-lg sm:text-2xl" /> Card Delivery Modifier
         </h2>
@@ -827,7 +962,7 @@ export const SettingsView = ({
         </div>
       </div>
 
-      <div id="settings-backup" className={`neu-panel p-4 sm:p-8 md:p-12 ${activeTab === 'backup' ? 'block' : 'hidden lg:block'}`}>
+      <div id="settings-backup" className={`neu-panel p-4 sm:p-8 md:p-12 ${settingsLevel === 'basic' ? (activeTab === 'backup' ? 'block' : 'hidden lg:block') : 'hidden'}`}>
         <h2 className="text-lg sm:text-2xl font-black text-[var(--text-main)] mb-3 sm:mb-6 flex items-center uppercase tracking-widest">
           <DownloadIcon className="mr-2 sm:mr-4 text-[var(--accent)] text-lg sm:text-2xl" /> {t.dataBackup || "Data Backup"}
         </h2>
@@ -892,13 +1027,17 @@ export const SettingsView = ({
               {t.importFile || "Import File (JSON/CSV)"}
             </button>
           </div>
+          <label htmlFor="neurodeck-import-code-input" className="text-[11px] font-bold text-[var(--text-muted)] block mb-1.5 uppercase tracking-wider">
+            {t.enterSyncOrShareCode || "Sync or share code"}
+          </label>
           <div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
             <input 
+              id="neurodeck-import-code-input"
               type="text" 
               value={importCode} 
               onChange={e => setImportCode(e.target.value)} 
               className="neu-pressed flex-1 px-4 py-3 rounded-xl bg-transparent text-[var(--text-main)] font-black outline-none uppercase min-w-[150px]"
-              placeholder={t.enterSyncOrShareCode || "ENTER SYNC OR SHARE CODE"}
+              placeholder={t.syncCodeShortPlaceholder || "Sync or share code"}
             />
             <button 
               onClick={() => { onImportFromCode(importCode); setImportCode(""); }}
@@ -907,6 +1046,46 @@ export const SettingsView = ({
             >
               {t.importCodeBtn || "Import Code"}
             </button>
+          </div>
+
+          {/* Recoverable Archived Cards (Finding 7) */}
+          <div className="mt-8 pt-8 border-t border-white/10">
+            <h3 className="text-sm sm:text-base font-black text-[var(--text-main)] mb-3 flex items-center gap-2 uppercase tracking-widest">
+              <i className="fas fa-archive text-[var(--accent)]"></i>
+              <span>{t.archivedCardsTitle || "Archived Cards"} ({archivedCards.length})</span>
+            </h3>
+            {archivedCards.length === 0 ? (
+              <p className="text-xs text-[var(--text-muted)] italic">
+                {t.archivedCardsEmpty || "No archived cards."}
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                {archivedCards.map(card => (
+                  <div key={card.id} className="neu-pressed p-3 rounded-xl flex items-center justify-between gap-3">
+                    <p className="text-xs font-medium text-[var(--text-main)] line-clamp-2 m-0 flex-1">
+                      {card.question}
+                    </p>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onRestoreArchivedCard && onRestoreArchivedCard(card.id)}
+                        className="neu-btn px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                      >
+                        {t.restoreAction || "Restore"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onPermanentDeleteArchivedCard && onPermanentDeleteArchivedCard(card.id)}
+                        className="neu-btn px-2.5 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider text-red-400 hover:text-red-300 cursor-pointer"
+                        title={t.deleteForeverAction || "Delete forever"}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -1081,7 +1260,7 @@ export const SettingsView = ({
           />
       </div>
 
-      <div id="settings-nli" className={`neu-panel p-4 sm:p-8 md:p-12 ${activeTab === 'nli' || activeTab === 'embedding' ? 'block' : 'hidden lg:block'}`}>
+      <div id="settings-nli" className={`neu-panel p-4 sm:p-8 md:p-12 ${settingsLevel === 'advanced' ? (activeTab === 'nli' || activeTab === 'embedding' ? 'block' : 'hidden lg:block') : 'hidden'}`}>
         <h2 className="text-lg sm:text-2xl font-black text-[var(--text-main)] mb-6 sm:mb-8 flex items-center uppercase tracking-widest">
           <CpuIcon className="mr-2 sm:mr-4 text-[var(--accent)] text-lg sm:text-2xl" /> {t.aiModelTitle || "AI Models Configuration"}
         </h2>
@@ -1324,32 +1503,38 @@ export const SettingsView = ({
           </button>
         </div>
 
-        {/* Advanced AI Calibration Controls (No Magic Numbers) */}
-        <div className="mt-6 pt-6 border-t border-white/10 flex flex-col gap-4">
-          <div className="flex items-center justify-between gap-4">
+        {/* Advanced AI Calibration Controls — tucked behind disclosure (Finding 5) */}
+        <details className="mt-6 pt-6 border-t border-white/10 group">
+          <summary className="cursor-pointer list-none flex items-center justify-between gap-4 select-none">
             <div>
               <h4 className="text-xs sm:text-sm font-black uppercase tracking-widest text-[var(--text-main)] flex items-center gap-2">
                 <i className="fas fa-sliders-h text-cyan-400"></i>
-                {t.aiCalibrationTitle || "Advanced AI Threshold Calibration"}
+                {t.advancedCalibrationToggle || t.aiCalibrationTitle || "Advanced AI Threshold Calibration"}
               </h4>
               <p className="text-[9px] sm:text-xs text-[var(--text-muted)] font-medium mt-1 leading-relaxed">
                 {t.aiCalibrationDesc || "Tune NLI rescue thresholds, embedding scaling exponents, and distractor margins dynamically."}
               </p>
             </div>
-            <button
-              onClick={() => {
-                setAiConfigState(DEFAULT_AI_CONFIG);
-                try {
-                  localStorage.removeItem('neurodeck-ai-config');
-                } catch(e) {}
-                if (onClearAICache) onClearAICache();
-                if (showToast) showToast(t.resetDefaultsToast || "AI Calibration Reset to Defaults");
-              }}
-              className="neu-btn px-3 py-1.5 text-[9px] sm:text-xs font-bold uppercase tracking-wider rounded-lg text-cyan-400 hover:text-cyan-300 transition-colors"
-            >
-              <i className="fas fa-undo mr-1"></i> {t.resetDefaultsBtn || "Reset"}
-            </button>
-          </div>
+            <span className="text-xs text-[var(--text-muted)] font-bold uppercase tracking-wider shrink-0">
+              <i className="fas fa-chevron-down group-open:rotate-180 transition-transform"></i>
+            </span>
+          </summary>
+          <div className="mt-4 flex flex-col gap-4">
+            <div className="flex justify-end">
+              <button
+                onClick={() => {
+                  setAiConfigState(DEFAULT_AI_CONFIG);
+                  try {
+                    localStorage.removeItem('neurodeck-ai-config');
+                  } catch(e) {}
+                  if (onClearAICache) onClearAICache();
+                  if (showToast) showToast(t.resetDefaultsToast || "AI Calibration Reset to Defaults");
+                }}
+                className="neu-btn px-3 py-1.5 text-[9px] sm:text-xs font-bold uppercase tracking-wider rounded-lg text-cyan-400 hover:text-cyan-300 transition-colors"
+              >
+                <i className="fas fa-undo mr-1"></i> {t.resetDefaultsBtn || "Reset"}
+              </button>
+            </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-2">
             {/* Base Rescue Threshold */}
@@ -1484,31 +1669,46 @@ export const SettingsView = ({
               </p>
             </div>
           </div>
-        </div>
+          </div>
+        </details>
       </div>
 
 
 
-      <div id="settings-generator" className={`neu-panel p-4 sm:p-8 md:p-12 flex flex-col sm:flex-row justify-between items-center gap-6 ${activeTab === 'generator' ? 'block' : 'hidden lg:flex'}`}>
-        <div className="text-left">
-          <h2 className="text-lg sm:text-2xl font-black text-[var(--text-main)] mb-2 flex items-center justify-start uppercase tracking-widest">
-            <SparklesIcon className="mr-2 sm:mr-4 text-[var(--accent)] text-lg sm:text-2xl" /> {t.llmGeneratorTitle || "AI Deck Generator"}
-          </h2>
-          <p className="text-[10px] sm:text-sm font-medium text-[var(--text-muted)] max-w-md text-left">
-            {t.llmGeneratorDesc || "Copy the prompt template to automatically generate JSON flashcards from your study notes using ChatGPT, Claude, or other LLMs."}
-          </p>
+      <div id="settings-generator" className={`neu-panel p-4 sm:p-8 md:p-12 flex flex-col gap-5 ${settingsLevel === 'basic' ? (activeTab === 'generator' ? 'block' : 'hidden lg:flex') : 'hidden'}`}>
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-5">
+          <div className="text-left">
+            <h2 className="text-lg sm:text-2xl font-black text-[var(--text-main)] mb-2 flex items-center justify-start uppercase tracking-widest">
+              <SparklesIcon className="mr-2 sm:mr-4 text-[var(--accent)] text-lg sm:text-2xl" /> {t.llmGeneratorTitle || "AI Deck Generator"}
+            </h2>
+            <ol className="text-xs sm:text-sm font-medium text-[var(--text-muted)] space-y-1.5 list-none pl-0 m-0 max-w-lg">
+              <li>{t.deckGenStep1 || "1. Copy the prompt template below."}</li>
+              <li>{t.deckGenStep2 || "2. Paste it with your study notes into ChatGPT, Claude, or another AI chat tool."}</li>
+              <li>{t.deckGenStep3 || "3. Import the generated JSON file right here:"}</li>
+            </ol>
+          </div>
+          <div className="flex flex-col gap-3 w-full sm:w-auto">
+            <button onClick={handleCopyPrompt} className="neu-btn px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl text-[10px] sm:text-xs font-bold uppercase tracking-widest flex items-center justify-center text-[var(--text-main)] text-center sm:whitespace-nowrap">
+              <CopyIcon className="mr-2" /> {t.copyPromptBtn || "Copy Prompt Template"}
+            </button>
+            <button onClick={handleCopyLongPrompt} className="neu-btn px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl text-[10px] sm:text-xs font-bold uppercase tracking-widest flex items-center justify-center text-[color:var(--color-success)] text-center sm:whitespace-nowrap">
+              <CopyIcon className="mr-2" /> {t.copyLongPromptBtn || "Copy Long Prompt"}
+            </button>
+          </div>
         </div>
-        <div className="flex flex-col gap-3 w-full sm:w-auto">
-          <button onClick={handleCopyPrompt} className="neu-btn px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl text-[10px] sm:text-xs font-bold uppercase tracking-widest flex items-center justify-center text-[var(--text-main)] text-center sm:whitespace-nowrap">
-            <CopyIcon className="mr-2" /> {t.copyPromptBtn || "Copy Prompt Template"}
-          </button>
-          <button onClick={handleCopyLongPrompt} className="neu-btn px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl text-[10px] sm:text-xs font-bold uppercase tracking-widest flex items-center justify-center text-[color:var(--color-success)] text-center sm:whitespace-nowrap">
-            <CopyIcon className="mr-2" /> {t.copyLongPromptBtn || "Copy Long Prompt"}
+        <div className="pt-4 border-t border-white/10 flex justify-start">
+          <button
+            type="button"
+            onClick={() => fileInputRef.current && fileInputRef.current.click()}
+            className="neu-btn px-5 py-3 rounded-xl text-xs font-black uppercase tracking-widest text-[var(--accent)] flex items-center gap-2 cursor-pointer"
+          >
+            <DownloadIcon />
+            <span>{t.importGeneratedDeckBtn || "Import Deck (JSON / CSV)"}</span>
           </button>
         </div>
       </div>
 
-      <div id="settings-sync" className={`neu-panel p-4 sm:p-8 md:p-12 ${activeTab === 'sync' ? 'block' : 'hidden lg:block'}`}>
+      <div id="settings-sync" className={`neu-panel p-4 sm:p-8 md:p-12 ${settingsLevel === 'advanced' ? (activeTab === 'sync' ? 'block' : 'hidden lg:block') : 'hidden'}`}>
         <h2 className="text-lg sm:text-2xl font-black text-[var(--text-main)] mb-4 sm:mb-8 flex items-center uppercase tracking-widest">
           <UploadIcon className="mr-2 sm:mr-4 text-[var(--accent)] text-lg sm:text-2xl" /> {t.cloudSyncTitle || "P2P Cloud Sync"}
         </h2>
@@ -1528,7 +1728,7 @@ export const SettingsView = ({
                 value={inputSyncCode} 
                 onChange={e => setInputSyncCode(e.target.value)} 
                 className="neu-pressed flex-1 px-4 py-3 rounded-xl bg-transparent text-[var(--text-main)] font-black outline-none uppercase min-w-[150px]"
-                placeholder={t.enterSyncOrShareCode || "ENTER SYNC OR SHARE CODE"}
+                placeholder={t.syncCodeShortPlaceholder || "Sync or share code"}
               />
               <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 w-full sm:w-auto">
                 {syncCode && (
@@ -1551,7 +1751,7 @@ export const SettingsView = ({
                   disabled={isGeneratingCode}
                   className="neu-btn flex-1 sm:flex-none px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl font-bold text-[10px] sm:text-xs uppercase text-[color:var(--color-success)] disabled:opacity-50 text-center sm:whitespace-nowrap"
                 >
-                  {isGeneratingCode ? (t.generatingCode || "Generating...") : (t.generateCode || "Generate")}
+                  {isGeneratingCode ? (t.generatingCode || "Generating...") : (t.generateSyncCodeBtn || "Generate sync code")}
                 </button>
               </div>
             </div>

@@ -21,7 +21,30 @@ describe('useAIEvaluation Hook', () => {
 
     const res = await result.current.evaluateInput('Paris', question, ['Paris']);
 
-    expect(res).toEqual({
+    expect(res).toMatchObject({
+      status: 'success',
+      score: 10
+    });
+  });
+
+  test('accepts concise core-entity answer without leading category word (Finding 3)', async () => {
+    const { result } = renderHook(() => useAIEvaluation({
+      model: vi.fn(),
+      modelStatus: 'ready',
+      getEmbeddings: vi.fn(),
+      t: {},
+      currentLangKey: 'FR'
+    }));
+
+    const question = {
+      id: 'q-ocean',
+      question: 'Quel est le plus grand océan de la planète en superficie ?',
+      choices: ["L'océan Pacifique", "L'océan Atlantique", "L'océan Indien", "L'océan Arctique"],
+      correctAnswers: ["L'océan Pacifique"]
+    };
+
+    const res = await result.current.evaluateInput('pacifique', question, ["L'océan Pacifique"]);
+    expect(res).toMatchObject({
       status: 'success',
       score: 10
     });

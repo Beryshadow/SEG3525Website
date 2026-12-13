@@ -14,7 +14,8 @@ export const TextInputPhase = ({
   progressPercent,
   hintText,
   handleShowHint,
-  setPhase,
+  onSwitchToMCQ,
+  onNextCard,
   handleOverrideAI,
   question,
   debugData,
@@ -116,17 +117,26 @@ export const TextInputPhase = ({
             {feedback.customMessage 
               ? feedback.customMessage 
               : feedback.type === "leaning_wrong" 
-                  ? `${t.leaningWrongFeedback || "Careful! Your answer is closer to an incorrect choice."} (Matches: "${feedback.wrongTarget}")` 
+                  ? `${t.leaningWrongFeedback || "Your answer is closer to an incorrect option:"} « ${feedback.wrongTarget} »` 
                   : feedback.type === "close" 
                       ? t.closeFeedback 
                       : t.wrongFeedback}
           </p>
 
           {feedback.hotColdScore !== undefined && (
-            <div className="mb-4 bg-[var(--bg-main)] rounded-xl p-3 sm:p-4 border border-white/5 flex flex-col gap-2 relative overflow-hidden">
+            <div
+              className="mb-4 bg-[var(--bg-main)] rounded-xl p-3 sm:p-4 border border-white/5 flex flex-col gap-2 relative overflow-hidden"
+              title={t.gamificationTooltip || "Shows how close your answer is in meaning to the expected answer (Freezing = far, Warmer = closer, Boiling = very close)."}
+            >
               <div className="flex justify-between items-center text-[10px] sm:text-xs font-black uppercase tracking-widest text-[var(--text-muted)]">
-                 <span>{t.semanticGamification || "Semantic Gamification (Beta)"}</span>
-                 <span style={{ color: feedback.hotColdScore > 0.7 ? 'var(--color-danger)' : feedback.hotColdScore > 0.4 ? 'var(--color-warning)' : 'var(--color-info)' }}>
+                 <span className="flex items-center gap-1.5 cursor-help">
+                   {t.semanticGamification || "Semantic Gamification (Beta)"}
+                   <i className="fas fa-question-circle opacity-70" aria-hidden="true"></i>
+                 </span>
+                 <span
+                   className="cursor-help"
+                   style={{ color: feedback.hotColdScore > 0.7 ? 'var(--color-danger)' : feedback.hotColdScore > 0.4 ? 'var(--color-warning)' : 'var(--color-info)' }}
+                 >
                     {feedback.hotColdScore > 0.7 ? (t.boilingHot || "Boiling Hot! 🔥") : feedback.hotColdScore > 0.4 ? (t.gettingWarmer || "Getting Warmer ☀️") : (t.freezingCold || "Freezing Cold 🧊")}
                  </span>
               </div>
@@ -144,7 +154,11 @@ export const TextInputPhase = ({
 
           {hintText ? (
             <div className="mb-3 sm:mb-6 neu-flat p-3 sm:p-5 rounded-lg sm:rounded-xl text-[10px] sm:text-sm font-mono text-[var(--text-main)]">
-              <span className="font-black text-[var(--accent)] mr-2 sm:mr-3 uppercase tracking-widest block sm:inline mb-1 sm:mb-0">{t.aiHintLabel}</span>
+              <span className="font-black text-[var(--accent)] mr-2 sm:mr-3 uppercase tracking-widest block sm:inline mb-1 sm:mb-0">
+                {userInput && userInput.trim()
+                  ? (t.hintTiedPrefix || 'For your answer "{input}" — hint:').replace('{input}', userInput.trim().slice(0, 40))
+                  : t.aiHintLabel}
+              </span>
               {hintText}
             </div>
           ) : (
@@ -159,7 +173,7 @@ export const TextInputPhase = ({
                 </button>
               )}
               <button
-                onClick={() => setPhase("mcq")}
+                onClick={onSwitchToMCQ}
                 className="neu-btn flex-1 py-2 sm:py-4 px-3 sm:px-6 font-bold uppercase tracking-wider text-[var(--text-muted)] text-[10px] sm:text-sm rounded-lg sm:rounded-2xl"
               >
                 {t.showChoices}
@@ -168,23 +182,33 @@ export const TextInputPhase = ({
           )}
           {hintText && (
             <button
-              onClick={() => setPhase("mcq")}
+              onClick={onSwitchToMCQ}
               className="neu-btn w-full py-2 sm:py-4 px-3 sm:px-6 mt-2 sm:mt-4 font-bold uppercase tracking-wider text-[var(--text-muted)] text-[10px] sm:text-sm rounded-lg sm:rounded-2xl"
             >
               {t.showMultipleChoice}
             </button>
           )}
 
-          {!feedback.overridden && (
-            <div className="mt-3 sm:mt-6 pt-2 sm:pt-4 border-t border-white/5 text-right">
+          <div className="mt-3 sm:mt-6 pt-3 sm:pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
+            {!feedback.overridden && (
               <button
                 onClick={handleOverrideAI}
-                className="text-[10px] sm:text-xs text-[var(--text-muted)] hover:text-[color:var(--color-success)] font-bold transition-colors uppercase tracking-widest"
+                className="neu-btn px-4 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm text-emerald-400 hover:text-emerald-300 font-black transition-colors uppercase tracking-wider rounded-xl border border-emerald-500/40 bg-emerald-500/10 flex items-center gap-2 cursor-pointer"
               >
-                {t.iWasRight || "I was right (Override AI)"}
+                <i className="fas fa-thumbs-up text-xs"></i>
+                <span>{t.iWasRight || "I was right (Override AI)"}</span>
               </button>
-            </div>
-          )}
+            )}
+            {onNextCard && (
+              <button
+                onClick={onNextCard}
+                className="neu-btn px-4 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm text-[var(--accent)] font-bold uppercase tracking-wider rounded-xl ml-auto flex items-center gap-2 cursor-pointer"
+              >
+                <span>{t.nextQuestionFailBtn || t.nextQuestion || "Next Question"}</span>
+                <i className="fas fa-chevron-right text-xs"></i>
+              </button>
+            )}
+          </div>
         </div>
       )}
       {debugData && (typeof localStorage !== 'undefined' && localStorage.getItem('neurodeck-debug') === 'true') && (
